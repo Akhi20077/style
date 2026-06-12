@@ -44,12 +44,10 @@ style-app/
 ├── app/                  # Expo Router screens
 │   ├── _layout.tsx       # Root layout + auth routing
 │   ├── index.tsx         # Login screen
-│   └── home.tsx          # Home screen (post-auth)
+│   └── (tabs)/           # Discover + Saved tabs
 ├── components/
 │   ├── ui/               # Reusable UI components
-│   └── AccentBar.tsx     # Brand gradient accent
-├── constants/
-│   └── theme.ts          # Colors, spacing, typography
+│   └── feed/             # Discover collage feed
 ├── contexts/
 │   └── AuthContext.tsx   # Supabase auth state
 └── lib/
@@ -66,4 +64,4 @@ style-app/
 | Orange      | `#F18701` | Secondary accent   |
 | Vermillion  | `#F35B04` | Errors, emphasis   |
 
-Background is white (`#FFFFFF`) with accent colors used sparingly for an editorial, minimal feel.
+Background is dark with accent colors used sparingly for an editorial, minimal feel.
