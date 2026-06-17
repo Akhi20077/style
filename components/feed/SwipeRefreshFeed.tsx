@@ -11,7 +11,6 @@ import Animated, {
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { Moodboard } from '../../types/feed';
@@ -75,17 +74,17 @@ export function SwipeRefreshFeed({
   }, [refreshing, isRefreshing]);
 
   const resetGesture = useCallback(() => {
-    translateY.value = withSpring(0, { damping: 24, stiffness: 260 });
-    scale.value = withSpring(1, { damping: 22, stiffness: 240 });
+    translateY.value = withTiming(0, { duration: 220 });
+    scale.value = withTiming(1, { duration: 220 });
     progress.value = withTiming(0, { duration: 180 });
     peekOpacity.value = withTiming(0, { duration: 200 });
   }, [translateY, scale, progress, peekOpacity]);
 
   const playEnterAnimation = useCallback(() => {
-    translateY.value = SCREEN_HEIGHT * 0.1;
-    scale.value = 0.965;
-    translateY.value = withSpring(0, { damping: 18, stiffness: 190 });
-    scale.value = withSpring(1, { damping: 16, stiffness: 170 });
+    translateY.value = SCREEN_HEIGHT * 0.04;
+    scale.value = 0.98;
+    translateY.value = withTiming(0, { duration: 280 });
+    scale.value = withTiming(1, { duration: 280 });
     progress.value = withTiming(0, { duration: 220 });
     peekOpacity.value = withTiming(0, { duration: 250 });
 
@@ -107,7 +106,7 @@ export function SwipeRefreshFeed({
     triggerHaptic('medium');
 
     translateY.value = withTiming(-SCREEN_HEIGHT * 0.85, { duration: 300 });
-    scale.value = withTiming(0.9, { duration: 260 });
+    scale.value = withTiming(0.97, { duration: 260 });
     peekOpacity.value = withTiming(1, { duration: 200 });
 
     onRefreshRef
@@ -139,7 +138,7 @@ export function SwipeRefreshFeed({
       if (event.translationY < 0) {
         const drag = event.translationY * 0.62;
         translateY.value = drag;
-        scale.value = interpolate(drag, [0, -200], [1, 0.93], Extrapolation.CLAMP);
+        scale.value = interpolate(drag, [0, -200], [1, 0.97], Extrapolation.CLAMP);
         progress.value = interpolate(
           drag,
           [0, -SWIPE_THRESHOLD],
@@ -217,8 +216,6 @@ export function SwipeRefreshFeed({
         />
       </Animated.View>
 
-      <DiscoverTopBar searchQuery={searchQuery} onSearchChange={onSearchChange} />
-
       <GestureDetector gesture={pan}>
         <Animated.View style={[{ flex: 1 }, boardStyle]}>
           <MoodboardPage
@@ -228,6 +225,8 @@ export function SwipeRefreshFeed({
           />
         </Animated.View>
       </GestureDetector>
+
+      <DiscoverTopBar searchQuery={searchQuery} onSearchChange={onSearchChange} />
 
       <Animated.View
         className="pointer-events-none absolute inset-0 bg-style-periwinkle"

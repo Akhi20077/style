@@ -1,11 +1,5 @@
-import { StatusBar } from 'expo-status-bar';
-import { ProfileScreen } from '../components/profile/ProfileScreen';
+import { Redirect } from 'expo-router';
 
-export default function ProfileRoute() {
-  return (
-    <>
-      <StatusBar style="light" />
-      <ProfileScreen />
-    </>
-  );
+export default function LegacyProfileRoute() {
+  return <Redirect href="/(tabs)/profile" />;
 }

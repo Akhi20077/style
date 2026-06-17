@@ -1,6 +1,13 @@
 import { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { createContext, useContext, useEffect, useState } from 'react';
+import {
+  updateEmail as updateUserEmail,
+  updatePassword as updateUserPassword,
+  updateProfileDetails,
+  uploadAvatar,
+} from '../lib/profile';
+import { ensureCurrentUserProfile } from '../lib/profiles';
 import { createSessionFromUrl } from '../lib/oauth';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
@@ -19,6 +26,10 @@ interface AuthContextType {
   signInWithApple: () => Promise<{ error: string | null }>;
   signInWithFacebook: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  updateProfile: (input: { fullName: string; phone: string }) => Promise<{ error: string | null }>;
+  changeEmail: (email: string) => Promise<{ error: string | null }>;
+  changePassword: (password: string) => Promise<{ error: string | null }>;
+  changeAvatar: (imageUri: string) => Promise<{ error: string | null; avatarUrl?: string }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -63,6 +74,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!isSupabaseConfigured || !session?.user) return;
+
+    ensureCurrentUserProfile(session.user).catch(() => {
+      // Profile bootstrap failures are handled on profile screens.
+    });
+  }, [session?.user?.id]);
+
+  useEffect(() => {
     if (!isSupabaseConfigured) return;
 
     const handleUrl = (url: string) => {
@@ -104,6 +123,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut();
   };
 
+  const updateProfile = async (input: { fullName: string; phone: string }) => {
+    try {
+      await updateProfileDetails(input);
+      return { error: null };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : 'Failed to update profile',
+      };
+    }
+  };
+
+  const changeEmail = async (email: string) => {
+    try {
+      await updateUserEmail(email);
+      return { error: null };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : 'Failed to update email',
+      };
+    }
+  };
+
+  const changePassword = async (password: string) => {
+    try {
+      await updateUserPassword(password);
+      return { error: null };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : 'Failed to update password',
+      };
+    }
+  };
+
+  const changeAvatar = async (imageUri: string) => {
+    if (!session?.user?.id) {
+      return { error: 'You must be signed in to update your photo.' };
+    }
+
+    try {
+      const avatarUrl = await uploadAvatar(session.user.id, imageUri);
+      return { error: null, avatarUrl };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : 'Failed to update photo',
+      };
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -116,6 +183,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithApple: () => runSocialSignIn(signInWithApple),
         signInWithFacebook: () => runSocialSignIn(signInWithFacebook),
         signOut,
+        updateProfile,
+        changeEmail,
+        changePassword,
+        changeAvatar,
       }}
     >
       {children}

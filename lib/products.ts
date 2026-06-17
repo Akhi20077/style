@@ -4,7 +4,7 @@ import { DbProductRow } from '../types/database';
 
 const DISCOVER_PRODUCT_LIMIT = 60;
 
-export function mapRowToProduct(row: DbProductRow): Product {
+export function mapRowToProduct(row: DbProductRow & { description?: string | null }): Product {
   const tags = row.tags?.length
     ? row.tags
     : row.category
@@ -19,6 +19,7 @@ export function mapRowToProduct(row: DbProductRow): Product {
     imageUrl: row.image_url,
     sourceUrl: row.source_url?.trim() || null,
     tags,
+    description: row.description ?? null,
   };
 }
 
@@ -113,4 +114,29 @@ export function buildMoodboard(products: Product[]): Moodboard {
     subtitle: '',
     products,
   };
+}
+
+export async function fetchProductById(id: string): Promise<Product | null> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is not configured. Check your .env file.');
+  }
+
+  const { data, error } = await supabaseData
+    .from('products')
+    .select('id, title, description, price, image_url, source_url, category, tags, brands(name)')
+    .eq('id', id)
+    .eq('is_active', true)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  if (!data || !hasValidImageUrl(data)) {
+    return null;
+  }
+
+  return mapRowToProduct(
+    normalizeProductRow(data) as DbProductRow & { description?: string | null },
+  );
 }
