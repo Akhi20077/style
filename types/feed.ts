@@ -6,7 +6,6 @@ export interface Product {
   imageUrl: string;
   sourceUrl: string | null;
   tags: string[];
-  description?: string | null;
 }
 
 export interface CollageSlot {

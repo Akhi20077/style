@@ -20,11 +20,10 @@ function RootLayoutNav() {
     const onProfile = segments[0] === 'profile';
     const onUser = segments[0] === 'user';
     const onConnections = segments[0] === 'connections';
-    const onProduct = segments[0] === 'product';
     const onLogin = !segments[0];
     const onAuthCallback = segments[0] === 'auth';
 
-    const requiresAuth = inTabs || onProfile || onUser || onConnections || onProduct;
+    const requiresAuth = inTabs || onProfile || onUser || onConnections;
 
     if (!session && requiresAuth) {
       router.replace('/');
@@ -44,7 +43,6 @@ function RootLayoutNav() {
         }}
       >
         <Stack.Screen name="profile/edit" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="product/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="user/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="connections/[id]" options={{ animation: 'slide_from_right' }} />
       </Stack>

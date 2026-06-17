@@ -1,0 +1,72 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { Dimensions, Pressable, Text, View } from 'react-native';
+import { openProductLink } from '../../lib/openProductLink';
+import { Product } from '../../types/feed';
+
+const GAP = 12;
+const NUM_COLUMNS = 2;
+const HORIZONTAL_PADDING = 16;
+const SCREEN_WIDTH = Dimensions.get('window').width;
+export const SAVED_CARD_WIDTH =
+  (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS;
+
+interface SavedProductCardProps {
+  product: Product;
+  onRemove?: () => void;
+}
+
+export function SavedProductCard({ product, onRemove }: SavedProductCardProps) {
+  const hasLink = Boolean(product.sourceUrl);
+
+  return (
+    <View
+      style={{ width: SAVED_CARD_WIDTH, marginBottom: GAP }}
+      className="overflow-hidden rounded-xl border border-style-border bg-style-elevated"
+    >
+      <Image
+        source={{ uri: product.imageUrl }}
+        style={{ width: '100%', height: SAVED_CARD_WIDTH * 1.3 }}
+        contentFit="cover"
+        transition={200}
+      />
+
+      {onRemove ? (
+        <Pressable
+          onPress={onRemove}
+          hitSlop={8}
+          className="absolute right-2 top-2 rounded-full bg-black/55 p-1.5"
+        >
+          <Ionicons name="close" size={14} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
+
+      <View className="gap-2 p-3">
+        <View className="gap-0.5">
+          <Text className="text-[10px] font-semibold uppercase tracking-wider text-style-muted">
+            {product.brand}
+          </Text>
+          <Text className="text-sm font-medium text-style-text" numberOfLines={2}>
+            {product.title}
+          </Text>
+          <Text className="text-sm font-semibold text-style-periwinkle">${product.price}</Text>
+        </View>
+
+        <Pressable
+          onPress={() => openProductLink(product.sourceUrl)}
+          disabled={!hasLink}
+          className={`flex-row items-center justify-center gap-1.5 rounded-full py-2 ${
+            hasLink ? 'bg-style-periwinkle' : 'bg-style-border'
+          }`}
+        >
+          <Text
+            className={`text-xs font-semibold ${hasLink ? 'text-white' : 'text-style-muted'}`}
+          >
+            {hasLink ? 'Shop product' : 'No link'}
+          </Text>
+          {hasLink ? <Ionicons name="open-outline" size={14} color="#FFFFFF" /> : null}
+        </Pressable>
+      </View>
+    </View>
+  );
+}

@@ -20,7 +20,8 @@ import { useProfileData } from '../../hooks/useProfileData';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { followUser, unfollowUser } from '../../lib/social';
 import { ProfileHeader } from './ProfileHeader';
-import { ProfilePostsGrid } from './ProfilePostsGrid';
+import { ProfileSavedGrid } from './ProfileSavedGrid';
+import { useSaved } from '../../contexts/SavedContext';
 
 interface InstagramProfileViewProps {
   userId: string;
@@ -34,6 +35,7 @@ export function InstagramProfileView({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, signOut, changeAvatar } = useAuth();
+  const { toggleSave } = useSaved();
   const { profile, stats, posts, isFollowingUser, loading, refreshing, error, refresh } =
     useProfileData(userId, isOwnProfile);
 
@@ -198,21 +200,19 @@ export function InstagramProfileView({
           avatarLoading={avatarLoading}
         />
 
-        <View style={styles.tabsSection}>
-          <View style={styles.tabRow}>
-            <View style={[styles.tabItem, styles.tabItemActive]}>
-              <Ionicons name="grid-outline" size={22} color="#F5F5F5" />
-            </View>
-            <View style={[styles.tabItem, styles.tabItemInactive]}>
-              <Ionicons name="shirt-outline" size={22} color="#F5F5F5" />
-            </View>
-            <View style={[styles.tabItem, styles.tabItemInactive]}>
-              <Ionicons name="bookmark-outline" size={22} color="#F5F5F5" />
-            </View>
-          </View>
-
-          <ProfilePostsGrid
+        <View style={styles.savedSection}>
+          <Text style={styles.savedSectionLabel}>Saved</Text>
+          <ProfileSavedGrid
             posts={posts}
+            isOwnProfile={isOwnProfile}
+            onRemove={
+              isOwnProfile
+                ? async (product) => {
+                    await toggleSave(product);
+                    await refresh();
+                  }
+                : undefined
+            }
             emptyLabel={isOwnProfile ? 'No saved items yet' : 'No saved items'}
           />
         </View>
@@ -283,26 +283,19 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     marginTop: 1,
   },
-  tabsSection: {
-    marginTop: 16,
+  savedSection: {
+    marginTop: 20,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#2A2A2A',
+    paddingTop: 16,
   },
-  tabRow: {
-    flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#2A2A2A',
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  tabItemActive: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#F5F5F5',
-  },
-  tabItemInactive: {
-    opacity: 0.35,
+  savedSectionLabel: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: '#6B6B6B',
   },
 });
