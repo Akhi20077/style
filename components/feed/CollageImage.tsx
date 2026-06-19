@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { CollageSlot, Product } from '../../types/feed';
 import { useSaved } from '../../contexts/SavedContext';
+import { ProductPrice } from '../product/ProductPrice';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
@@ -156,6 +157,14 @@ export function CollageImage({
           <Ionicons name="bookmark" size={12} color="#F7B801" />
         </View>
       )}
+
+      <View className="absolute left-2.5 top-2.5">
+        <ProductPrice
+          price={product.price}
+          compareAtPrice={product.compareAtPrice}
+          variant="badge"
+        />
+      </View>
     </AnimatedPressable>
   );
 }

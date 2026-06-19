@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { Dimensions, Pressable, Text, View } from 'react-native';
 import { openProductLink } from '../../lib/openProductLink';
 import { Product } from '../../types/feed';
+import { ProductImageCarousel } from '../product/ProductImageCarousel';
+import { ProductPrice } from '../product/ProductPrice';
 
 const GAP = 12;
 const NUM_COLUMNS = 2;
@@ -18,18 +19,15 @@ interface SavedProductCardProps {
 
 export function SavedProductCard({ product, onRemove }: SavedProductCardProps) {
   const hasLink = Boolean(product.sourceUrl);
+  const imageHeight = SAVED_CARD_WIDTH * 1.3;
+  const images = product.imageUrls.length ? product.imageUrls : [product.imageUrl];
 
   return (
     <View
       style={{ width: SAVED_CARD_WIDTH, marginBottom: GAP }}
       className="overflow-hidden rounded-xl border border-style-border bg-style-elevated"
     >
-      <Image
-        source={{ uri: product.imageUrl }}
-        style={{ width: '100%', height: SAVED_CARD_WIDTH * 1.3 }}
-        contentFit="cover"
-        transition={200}
-      />
+      <ProductImageCarousel images={images} width={SAVED_CARD_WIDTH} height={imageHeight} />
 
       {onRemove ? (
         <Pressable
@@ -49,7 +47,7 @@ export function SavedProductCard({ product, onRemove }: SavedProductCardProps) {
           <Text className="text-sm font-medium text-style-text" numberOfLines={2}>
             {product.title}
           </Text>
-          <Text className="text-sm font-semibold text-style-periwinkle">${product.price}</Text>
+          <ProductPrice price={product.price} compareAtPrice={product.compareAtPrice} />
         </View>
 
         <Pressable

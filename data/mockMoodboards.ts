@@ -1,6 +1,19 @@
 import { Moodboard, Product } from '../types/feed';
 
-const products: Product[] = [
+type MockProductInput = Omit<Product, 'compareAtPrice' | 'imageUrls' | 'variants' | 'options'> &
+  Partial<Pick<Product, 'compareAtPrice' | 'imageUrls' | 'variants' | 'options'>>;
+
+function toProduct(product: MockProductInput): Product {
+  return {
+    ...product,
+    compareAtPrice: product.compareAtPrice ?? null,
+    imageUrls: product.imageUrls ?? [product.imageUrl],
+    variants: product.variants ?? [],
+    options: product.options ?? [],
+  };
+}
+
+const rawProducts: MockProductInput[] = [
   {
     id: 'p1',
     title: 'Oversized Cargo Pants',
@@ -290,6 +303,8 @@ const products: Product[] = [
     tags: ['footwear', 'streetwear'],
   },
 ];
+
+const products: Product[] = rawProducts.map(toProduct);
 
 function sliceProducts(start: number, count: number): Product[] {
   const result: Product[] = [];

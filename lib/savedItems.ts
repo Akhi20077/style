@@ -11,10 +11,14 @@ export async function fetchSavedProducts(userId: string): Promise<Product[]> {
         id,
         title,
         price,
+        compare_at_price,
         image_url,
+        images,
         source_url,
         category,
         tags,
+        variants,
+        options,
         brands (name)
       )
     `)
@@ -27,8 +31,10 @@ export async function fetchSavedProducts(userId: string): Promise<Product[]> {
     .map((row) => {
       const raw = row.products as Record<string, unknown> | Record<string, unknown>[] | null;
       const product = Array.isArray(raw) ? raw[0] : raw;
-      if (!product || !product.image_url) return null;
-      return mapRowToProduct(normalizeProductRow(product));
+      if (!product) return null;
+      const normalized = normalizeProductRow(product);
+      if (!normalized.image_url && !normalized.images?.length) return null;
+      return mapRowToProduct(normalized);
     })
     .filter((p): p is Product => p !== null);
 }
