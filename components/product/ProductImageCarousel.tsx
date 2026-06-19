@@ -7,16 +7,24 @@ import {
   View,
   ViewToken,
 } from 'react-native';
+import { trackEvent } from '../../lib/events';
 
 interface ProductImageCarouselProps {
   images: string[];
   width: number;
   height: number;
+  productId?: string;
 }
 
-export function ProductImageCarousel({ images, width, height }: ProductImageCarouselProps) {
+export function ProductImageCarousel({
+  images,
+  width,
+  height,
+  productId,
+}: ProductImageCarouselProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60 }).current;
+  const lastSwipeIndexRef = useRef(0);
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -26,6 +34,17 @@ export function ProductImageCarousel({ images, width, height }: ProductImageCaro
       }
     },
     [],
+  );
+
+  const handleSwipe = useCallback(
+    (index: number) => {
+      if (!productId || index === lastSwipeIndexRef.current) return;
+      lastSwipeIndexRef.current = index;
+      void trackEvent('carousel_swipe', productId, {
+        metadata: { image_index: index },
+      });
+    },
+    [productId],
   );
 
   if (images.length <= 1) {
@@ -57,6 +76,7 @@ export function ProductImageCarousel({ images, width, height }: ProductImageCaro
         onMomentumScrollEnd={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
           const index = Math.round(event.nativeEvent.contentOffset.x / width);
           setActiveIndex(index);
+          handleSwipe(index);
         }}
         renderItem={({ item }) => (
           <Image

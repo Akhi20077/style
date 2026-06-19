@@ -7,6 +7,8 @@ import {
   DbProductVariant,
 } from '../types/database';
 
+export { pickMoodboardProducts } from './moodboardCluster';
+
 const DISCOVER_PRODUCT_LIMIT = 60;
 
 function parseImages(images: DbProductImage[] | null | undefined, fallbackUrl: string): string[] {
@@ -165,11 +167,6 @@ export function filterProducts(products: Product[], query: string): Product[] {
       product.brand.toLowerCase().includes(normalized) ||
       product.tags.some((tag) => tag.toLowerCase().includes(normalized)),
   );
-}
-
-export function pickMoodboardProducts(products: Product[], count = 8): Product[] {
-  if (!products.length) return [];
-  return shuffle(products).slice(0, Math.min(count, products.length));
 }
 
 export function buildMoodboard(products: Product[]): Moodboard {

@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { EventsProvider } from '../contexts/EventsContext';
 import { SavedProvider } from '../contexts/SavedContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 
@@ -54,9 +55,11 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
-        <SavedProvider>
-          <RootLayoutNav />
-        </SavedProvider>
+        <EventsProvider>
+          <SavedProvider>
+            <RootLayoutNav />
+          </SavedProvider>
+        </EventsProvider>
       </AuthProvider>
     </GestureHandlerRootView>
   );

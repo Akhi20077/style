@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { CollageSlot, Product } from '../../types/feed';
+import { useEvents } from '../../contexts/EventsContext';
 import { useSaved } from '../../contexts/SavedContext';
 import { ProductPrice } from '../product/ProductPrice';
 
@@ -36,10 +37,33 @@ export function CollageImage({
   animateKey,
 }: CollageImageProps) {
   const { isSaved, toggleSave } = useSaved();
+  const { trackEvent } = useEvents();
   const saved = isSaved(product.id);
   const [pressed, setPressed] = useState(false);
   const highlight = useSharedValue(saved ? 1 : 0);
   const enterOpacity = useSharedValue(0);
+  const mountedAtRef = useRef(Date.now());
+  const impressionLoggedRef = useRef(false);
+
+  useEffect(() => {
+    mountedAtRef.current = Date.now();
+    impressionLoggedRef.current = false;
+  }, [animateKey, product.id]);
+
+  useEffect(() => {
+    if (impressionLoggedRef.current) return;
+    impressionLoggedRef.current = true;
+    void trackEvent('impression', product.id);
+  }, [product.id, trackEvent]);
+
+  useEffect(() => {
+    return () => {
+      const dwellMs = Date.now() - mountedAtRef.current;
+      if (dwellMs >= 500) {
+        void trackEvent('dwell', product.id, { dwellMs });
+      }
+    };
+  }, [product.id, trackEvent]);
 
   useEffect(() => {
     enterOpacity.value = 0;

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext';
+import { trackEvent } from '../lib/events';
 import { fetchSavedProducts, saveProduct, unsaveProduct } from '../lib/savedItems';
 import { Product } from '../types/feed';
 
@@ -57,6 +58,7 @@ export function SavedProvider({ children }: { children: React.ReactNode }) {
         setSavedProducts((current) => current.filter((p) => p.id !== product.id));
         try {
           await unsaveProduct(user.id, product.id);
+          void trackEvent('unsave', product.id);
         } catch {
           setSavedProducts(previous);
         }
@@ -64,6 +66,7 @@ export function SavedProvider({ children }: { children: React.ReactNode }) {
         setSavedProducts((current) => [...current, product]);
         try {
           await saveProduct(user.id, product.id);
+          void trackEvent('save', product.id);
         } catch {
           setSavedProducts(previous);
         }

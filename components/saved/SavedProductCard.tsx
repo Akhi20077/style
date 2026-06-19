@@ -27,7 +27,12 @@ export function SavedProductCard({ product, onRemove }: SavedProductCardProps) {
       style={{ width: SAVED_CARD_WIDTH, marginBottom: GAP }}
       className="overflow-hidden rounded-xl border border-style-border bg-style-elevated"
     >
-      <ProductImageCarousel images={images} width={SAVED_CARD_WIDTH} height={imageHeight} />
+      <ProductImageCarousel
+        images={images}
+        width={SAVED_CARD_WIDTH}
+        height={imageHeight}
+        productId={product.id}
+      />
 
       {onRemove ? (
         <Pressable
@@ -51,7 +56,7 @@ export function SavedProductCard({ product, onRemove }: SavedProductCardProps) {
         </View>
 
         <Pressable
-          onPress={() => openProductLink(product.sourceUrl)}
+          onPress={() => openProductLink(product.sourceUrl, product.id)}
           disabled={!hasLink}
           className={`flex-row items-center justify-center gap-1.5 rounded-full py-2 ${
             hasLink ? 'bg-style-periwinkle' : 'bg-style-border'
