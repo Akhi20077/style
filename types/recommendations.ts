@@ -7,8 +7,6 @@ export type EventType =
   | 'hide'
   | 'carousel_swipe';
 
-export type FeedExperimentBucket = 'control' | 'personalized';
-
 export interface UserEventPayload {
   event_type: EventType;
   product_id: string;
@@ -21,5 +19,4 @@ export interface UserEventPayload {
 export interface RankedProductRef {
   product_id: string;
   score: number;
-  feed_bucket: FeedExperimentBucket;
 }

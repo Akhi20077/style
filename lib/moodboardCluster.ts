@@ -1,6 +1,6 @@
 import { Product } from '../types/feed';
 
-const MAX_PER_BRAND = 2;
+const DEFAULT_BOARD_SIZE = 8;
 
 function shuffle<T>(items: T[]): T[] {
   const array = [...items];
@@ -11,14 +11,19 @@ function shuffle<T>(items: T[]): T[] {
   return array;
 }
 
+function maxPerBrand(products: Product[], target: number): number {
+  const brandCount = new Set(products.map((p) => p.brand)).size || 1;
+  return Math.max(2, Math.ceil(target / brandCount));
+}
+
 /**
- * Picks moodboard products from a ranked pool with brand caps and score priority.
- * When scores are tied, prefers visual variety via tag spread.
+ * Picks moodboard products from a ranked pool with score priority.
+ * Brand cap scales with catalog diversity so single/two-brand pools still fill the board.
  */
 export function pickMoodboardProductsClustered(
   products: Product[],
   scores: Map<string, number>,
-  count = 8,
+  count = DEFAULT_BOARD_SIZE,
 ): Product[] {
   if (!products.length) return [];
 
@@ -27,36 +32,32 @@ export function pickMoodboardProductsClustered(
     (a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0),
   );
 
-  const pool = sorted.slice(0, Math.max(target * 3, 20));
+  const brandLimit = maxPerBrand(sorted, target);
+  const pool = sorted.slice(0, Math.max(target * 3, 24));
   const picked: Product[] = [];
   const brandCounts = new Map<string, number>();
-  const usedTags = new Set<string>();
 
-  for (const product of pool) {
-    if (picked.length >= target) break;
+  const tryPick = (product: Product) => {
+    if (picked.length >= target) return false;
+    if (picked.some((p) => p.id === product.id)) return false;
 
     const brandCount = brandCounts.get(product.brand) ?? 0;
-    if (brandCount >= MAX_PER_BRAND) continue;
-
-    const tagOverlap = product.tags.filter((t) => usedTags.has(t.toLowerCase())).length;
-    const score = scores.get(product.id) ?? 0;
-
-    // Skip low-score items with heavy tag overlap unless we need fill
-    if (picked.length >= target * 0.6 && tagOverlap >= 2 && score < 0.3) continue;
+    if (brandCount >= brandLimit) return false;
 
     picked.push(product);
     brandCounts.set(product.brand, brandCount + 1);
-    for (const tag of product.tags) usedTags.add(tag.toLowerCase());
+    return true;
+  };
+
+  for (const product of pool) {
+    if (picked.length >= target) break;
+    tryPick(product);
   }
 
-  if (picked.length < Math.min(4, target)) {
+  if (picked.length < target) {
     for (const product of shuffle(sorted)) {
-      if (picked.some((p) => p.id === product.id)) continue;
-      const brandCount = brandCounts.get(product.brand) ?? 0;
-      if (brandCount >= MAX_PER_BRAND) continue;
-      picked.push(product);
-      brandCounts.set(product.brand, brandCount + 1);
       if (picked.length >= target) break;
+      tryPick(product);
     }
   }
 

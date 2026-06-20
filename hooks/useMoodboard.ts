@@ -3,12 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getOrCreateSessionId } from '../lib/session';
 import { filterProducts } from '../lib/products';
-import { trackFeedExposure } from '../lib/experiments';
 import {
   buildPersonalizedMoodboard,
   fetchPersonalizedProducts,
 } from '../lib/recommendations';
-import { FeedExperimentBucket } from '../types/recommendations';
 import { Moodboard, Product } from '../types/feed';
 
 function buildBoardFromPool(
@@ -28,7 +26,6 @@ export function useMoodboard() {
   const { user } = useAuth();
   const [productPool, setProductPool] = useState<Product[]>([]);
   const [productScores, setProductScores] = useState<Map<string, number>>(new Map());
-  const [feedBucket, setFeedBucket] = useState<FeedExperimentBucket>('personalized');
   const [board, setBoard] = useState<Moodboard | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -43,7 +40,7 @@ export function useMoodboard() {
     const sessionId = sessionIdRef.current ?? (await getOrCreateSessionId());
     sessionIdRef.current = sessionId;
 
-    const { products, feedBucket: bucket, scores } = await fetchPersonalizedProducts(
+    const { products, scores } = await fetchPersonalizedProducts(
       user?.id ?? null,
       sessionId,
     );
@@ -56,14 +53,7 @@ export function useMoodboard() {
 
     setProductPool(products);
     setProductScores(scores);
-    setFeedBucket(bucket);
-    const nextBoard = buildBoardFromPool(products, scores, searchQueryRef.current);
-    setBoard(nextBoard);
-    void trackFeedExposure(
-      user?.id ?? null,
-      nextBoard.products.map((p) => p.id),
-      bucket,
-    );
+    setBoard(buildBoardFromPool(products, scores, searchQueryRef.current));
   }, [user?.id]);
 
   const load = useCallback(async () => {
@@ -127,7 +117,6 @@ export function useMoodboard() {
     error,
     searchQuery,
     setSearchQuery,
-    feedBucket,
     reload: load,
     refresh,
   };
