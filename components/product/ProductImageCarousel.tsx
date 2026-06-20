@@ -93,7 +93,7 @@ export function ProductImageCarousel({
           <View
             key={`${uri}-dot-${index}`}
             className={`h-1.5 rounded-full ${
-              index === activeIndex ? 'w-3 bg-white' : 'w-1.5 bg-white/45'
+              index === activeIndex ? 'w-3 bg-gray-400' : 'w-1.5 bg-gray-600'
             }`}
           />
         ))}
