@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../../contexts/AuthContext';
 import { InstagramProfileView } from '../../components/profile/InstagramProfileView';
@@ -5,7 +6,9 @@ import { InstagramProfileView } from '../../components/profile/InstagramProfileV
 export default function ProfileTab() {
   const { user } = useAuth();
 
-  if (!user) return null;
+  if (!user) {
+    return <Redirect href="/" />;
+  }
 
   return (
     <>

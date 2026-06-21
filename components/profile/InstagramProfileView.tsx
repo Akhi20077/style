@@ -93,6 +93,11 @@ export function InstagramProfileView({
     await refresh();
   }, [isOwnProfile, changeAvatar, refresh]);
 
+  const handleLogout = useCallback(async () => {
+    await signOut();
+    router.replace('/');
+  }, [router, signOut]);
+
   const openMenu = useCallback(() => {
     const options = ['Edit profile', 'Log out', 'Cancel'];
     const destructiveButtonIndex = 1;
@@ -107,9 +112,7 @@ export function InstagramProfileView({
         },
         (index) => {
           if (index === 0) router.push('/profile/edit');
-          if (index === 1) {
-            signOut().then(() => router.replace('/'));
-          }
+          if (index === 1) void handleLogout();
         },
       );
       return;
@@ -120,11 +123,11 @@ export function InstagramProfileView({
       {
         text: 'Log out',
         style: 'destructive',
-        onPress: () => signOut().then(() => router.replace('/')),
+        onPress: () => void handleLogout(),
       },
       { text: 'Cancel', style: 'cancel' },
     ]);
-  }, [router, signOut]);
+  }, [router, handleLogout]);
 
   if (loading && !profile) {
     return (

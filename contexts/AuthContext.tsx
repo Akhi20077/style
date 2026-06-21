@@ -9,6 +9,7 @@ import {
 } from '../lib/profile';
 import { ensureCurrentUserProfile } from '../lib/profiles';
 import { createSessionFromUrl } from '../lib/oauth';
+import { resetEventsSession } from '../lib/events';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   signInWithApple,
@@ -120,7 +121,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    setSession(null);
+    resetEventsSession();
+    if (isSupabaseConfigured) {
+      await supabase.auth.signOut();
+    }
   };
 
   const updateProfile = async (input: { fullName: string; phone: string }) => {
