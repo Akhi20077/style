@@ -1,5 +1,4 @@
-import { supabaseData, isSupabaseConfigured } from './supabaseData';
-import { Product, Moodboard, ProductOption, ProductVariant } from '../types/feed';
+import { Product, ProductOption, ProductVariant } from '../types/feed';
 import {
   DbProductImage,
   DbProductOption,
@@ -8,8 +7,6 @@ import {
 } from '../types/database';
 
 export { pickMoodboardProducts } from './moodboardCluster';
-
-const DISCOVER_PRODUCT_LIMIT = 60;
 
 function parseImages(images: DbProductImage[] | null | undefined, fallbackUrl: string): string[] {
   const urls = (images ?? [])
@@ -106,57 +103,6 @@ export function normalizeProductRow(row: Record<string, unknown>): DbProductRow 
   };
 }
 
-function hasValidImageUrl(row: Record<string, unknown>): boolean {
-  const url = row.image_url;
-  if (typeof url === 'string' && url.trim().length > 0) return true;
-
-  const images = row.images;
-  if (!Array.isArray(images)) return false;
-
-  return images.some(
-    (image) =>
-      image &&
-      typeof image === 'object' &&
-      'src' in image &&
-      typeof image.src === 'string' &&
-      image.src.trim().length > 0,
-  );
-}
-
-function shuffle<T>(items: T[]): T[] {
-  const array = [...items];
-  for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [array[i], array[j]] = [array[j], array[i]];
-  }
-  return array;
-}
-
-export async function fetchDiscoverProducts(): Promise<Product[]> {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase is not configured. Check your .env file.');
-  }
-
-  const { data, error } = await supabaseData
-    .from('products')
-    .select(
-      'id, title, price, compare_at_price, image_url, images, source_url, category, tags, variants, options, brands(name)',
-    )
-    .eq('is_active', true)
-    .not('image_url', 'is', null);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  const rows = (data ?? []).filter(hasValidImageUrl);
-  const shuffled = shuffle(rows);
-
-  return shuffled
-    .slice(0, DISCOVER_PRODUCT_LIMIT)
-    .map((row) => mapRowToProduct(normalizeProductRow(row)));
-}
-
 export function filterProducts(products: Product[], query: string): Product[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return products;
@@ -167,21 +113,4 @@ export function filterProducts(products: Product[], query: string): Product[] {
       product.brand.toLowerCase().includes(normalized) ||
       product.tags.some((tag) => tag.toLowerCase().includes(normalized)),
   );
-}
-
-export function buildMoodboard(products: Product[]): Moodboard {
-  const brands = [...new Set(products.map((p) => p.brand))];
-  const brandLabel =
-    brands.length === 1
-      ? brands[0]
-      : brands.length === 2
-        ? brands.join(' · ')
-        : `${brands[0]} +${brands.length - 1}`;
-
-  return {
-    id: `board-${Date.now()}`,
-    title: brandLabel,
-    subtitle: '',
-    products,
-  };
 }
