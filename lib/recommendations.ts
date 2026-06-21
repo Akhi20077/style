@@ -57,6 +57,71 @@ async function fetchProductsByIds(ids: string[]): Promise<Product[]> {
   return ids.map((id) => byId.get(id)).filter((p): p is Product => p != null);
 }
 
+/** Spread the ranked pool across brands before board assembly. */
+function interleaveProductsByBrand(
+  products: Product[],
+  scores: Map<string, number>,
+): Product[] {
+  if (products.length <= 1) return products;
+
+  const byBrand = new Map<string, Product[]>();
+  for (const product of products) {
+    const list = byBrand.get(product.brand) ?? [];
+    list.push(product);
+    byBrand.set(product.brand, list);
+  }
+
+  for (const list of byBrand.values()) {
+    list.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0));
+  }
+
+  const brands = [...byBrand.keys()].sort((a, b) => {
+    const topA = scores.get(byBrand.get(a)![0].id) ?? 0;
+    const topB = scores.get(byBrand.get(b)![0].id) ?? 0;
+    return topB - topA;
+  });
+
+  const interleaved: Product[] = [];
+  const seen = new Set<string>();
+  let depth = 0;
+
+  while (interleaved.length < products.length) {
+    let added = false;
+    for (const brand of brands) {
+      const product = byBrand.get(brand)?.[depth];
+      if (!product || seen.has(product.id)) continue;
+      interleaved.push(product);
+      seen.add(product.id);
+      added = true;
+    }
+    if (!added) break;
+    depth++;
+  }
+
+  for (const product of products) {
+    if (!seen.has(product.id)) interleaved.push(product);
+  }
+
+  return interleaved;
+}
+
+function excludeProductIds(
+  ids: string[],
+  scores: Map<string, number>,
+  excludeIds: Set<string>,
+): { ids: string[]; scores: Map<string, number> } {
+  if (!excludeIds.size) return { ids, scores };
+
+  const filteredIds = ids.filter((id) => !excludeIds.has(id));
+  const filteredScores = new Map<string, number>();
+  for (const id of filteredIds) {
+    const score = scores.get(id);
+    if (score != null) filteredScores.set(id, score);
+  }
+
+  return { ids: filteredIds, scores: filteredScores };
+}
+
 function excludeSavedProducts(
   ids: string[],
   scores: Map<string, number>,
@@ -97,12 +162,14 @@ export async function fetchPersonalizedProducts(
   userId: string | null,
   sessionId: string | null,
   savedIdsOverride?: Set<string>,
+  seenProductIds?: Set<string>,
 ): Promise<{ products: Product[]; scores: Map<string, number> }> {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Check your .env file.');
   }
 
   const savedIds = savedIdsOverride ?? (await fetchSavedProductIds(userId));
+  const seenIds = seenProductIds ?? new Set<string>();
 
   const ranked = await fetchPersonalizedFeedRpc(userId, sessionId);
   let orderedIds = ranked.map((r) => r.product_id);
@@ -110,13 +177,25 @@ export async function fetchPersonalizedProducts(
   for (const r of ranked) scores.set(r.product_id, r.score);
 
   ({ ids: orderedIds, scores } = excludeSavedProducts(orderedIds, scores, savedIds));
+  ({ ids: orderedIds, scores } = excludeProductIds(orderedIds, scores, seenIds));
+
+  if (!orderedIds.length && seenIds.size > 0) {
+    orderedIds = ranked.map((r) => r.product_id);
+    scores = new Map<string, number>();
+    for (const r of ranked) scores.set(r.product_id, r.score);
+    ({ ids: orderedIds, scores } = excludeSavedProducts(orderedIds, scores, savedIds));
+  }
 
   if (!orderedIds.length) {
     throw new Error('No discover products available. Save fewer items or check your catalog.');
   }
 
-  const products = (await fetchProductsByIds(orderedIds.slice(0, DISCOVER_PRODUCT_LIMIT)))
-    .filter((product) => !savedIds.has(product.id));
+  const products = interleaveProductsByBrand(
+    (await fetchProductsByIds(orderedIds.slice(0, DISCOVER_PRODUCT_LIMIT))).filter(
+      (product) => !savedIds.has(product.id),
+    ),
+    scores,
+  );
 
   return { products, scores };
 }
@@ -125,15 +204,18 @@ export function buildPersonalizedMoodboard(
   products: Product[],
   scores: Map<string, number>,
   count = 8,
+  excludeIds: Set<string> = new Set(),
 ): Moodboard {
-  const picked = pickMoodboardProductsClustered(products, scores, count);
+  const picked = pickMoodboardProductsClustered(products, scores, count, excludeIds);
   const brands = [...new Set(picked.map((p) => p.brand))];
   const brandLabel =
-    brands.length === 1
-      ? brands[0]
-      : brands.length === 2
+    brands.length >= 4
+      ? `${brands.slice(0, 2).join(' · ')} +${brands.length - 2}`
+      : brands.length === 3
         ? brands.join(' · ')
-        : `${brands[0]} +${brands.length - 1}`;
+        : brands.length === 2
+          ? brands.join(' · ')
+          : brands[0] ?? 'Discover';
 
   return {
     id: `board-${Date.now()}`,
