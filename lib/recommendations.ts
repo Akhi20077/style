@@ -24,6 +24,19 @@ function hasValidImageUrl(row: Record<string, unknown>): boolean {
   );
 }
 
+async function fetchSavedProductIds(userId: string | null): Promise<Set<string>> {
+  if (!userId || !isSupabaseConfigured) return new Set();
+
+  const { data, error } = await supabase
+    .from('saved_items')
+    .select('product_id')
+    .eq('user_id', userId);
+
+  if (error) return new Set();
+
+  return new Set((data ?? []).map((row) => row.product_id));
+}
+
 async function fetchProductsByIds(ids: string[]): Promise<Product[]> {
   if (!ids.length) return [];
 
@@ -44,105 +57,21 @@ async function fetchProductsByIds(ids: string[]): Promise<Product[]> {
   return ids.map((id) => byId.get(id)).filter((p): p is Product => p != null);
 }
 
-function shuffle<T>(items: T[]): T[] {
-  const array = [...items];
-  for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [array[i], array[j]] = [array[j], array[i]];
-  }
-  return array;
-}
+function excludeSavedProducts(
+  ids: string[],
+  scores: Map<string, number>,
+  savedIds: Set<string>,
+): { ids: string[]; scores: Map<string, number> } {
+  if (!savedIds.size) return { ids, scores };
 
-interface RuleRankContext {
-  brandWeights: Record<string, number>;
-  tagWeights: Record<string, number>;
-  personalTags: string[];
-  priceMin: number | null;
-  priceMax: number | null;
-  sessionSeenIds: Set<string>;
-}
-
-function scoreProductRuleBased(
-  product: Product,
-  ctx: RuleRankContext,
-  explorationRate: number,
-): number {
-  let score = 0;
-
-  for (const tag of product.tags) {
-    score += (ctx.tagWeights[tag.toLowerCase()] ?? 0) * 0.05;
+  const filteredIds = ids.filter((id) => !savedIds.has(id));
+  const filteredScores = new Map<string, number>();
+  for (const id of filteredIds) {
+    const score = scores.get(id);
+    if (score != null) filteredScores.set(id, score);
   }
 
-  for (const tag of ctx.personalTags) {
-    if (product.tags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
-      score += 0.06;
-    }
-  }
-
-  score += (ctx.brandWeights[product.brand] ?? 0) * 0.08;
-
-  if (ctx.priceMin != null && ctx.priceMax != null) {
-    if (product.price >= ctx.priceMin * 0.7 && product.price <= ctx.priceMax * 1.3) {
-      score += 0.08;
-    }
-  } else {
-    score += 0.04;
-  }
-
-  if (ctx.sessionSeenIds.has(product.id)) score -= 0.1;
-
-  score += Math.random() * explorationRate;
-  return score;
-}
-
-async function buildRuleRankContext(
-  userId: string | null,
-  sessionId: string | null,
-): Promise<RuleRankContext> {
-  const ctx: RuleRankContext = {
-    brandWeights: {},
-    tagWeights: {},
-    personalTags: [],
-    priceMin: null,
-    priceMax: null,
-    sessionSeenIds: new Set(),
-  };
-
-  if (!userId || !isSupabaseConfigured) return ctx;
-
-  const [tasteRes, profileRes, sessionRes] = await Promise.all([
-    supabase
-      .from('user_taste_profiles')
-      .select('brand_weights, tag_weights, price_min, price_max')
-      .eq('user_id', userId)
-      .maybeSingle(),
-    supabase.from('profiles').select('personal_tags').eq('id', userId).maybeSingle(),
-    sessionId
-      ? supabase
-          .from('user_events')
-          .select('product_id')
-          .eq('session_id', sessionId)
-          .eq('event_type', 'impression')
-          .gte('created_at', new Date(Date.now() - 30 * 60 * 1000).toISOString())
-      : Promise.resolve({ data: [] }),
-  ]);
-
-  if (tasteRes.data) {
-    ctx.brandWeights = (tasteRes.data.brand_weights as Record<string, number>) ?? {};
-    ctx.tagWeights = (tasteRes.data.tag_weights as Record<string, number>) ?? {};
-    ctx.priceMin = tasteRes.data.price_min;
-    ctx.priceMax = tasteRes.data.price_max;
-  }
-
-  if (profileRes.data?.personal_tags) {
-    ctx.personalTags = profileRes.data.personal_tags;
-  }
-
-  for (const row of sessionRes.data ?? []) {
-    ctx.sessionSeenIds.add(row.product_id);
-  }
-
-  return ctx;
+  return { ids: filteredIds, scores: filteredScores };
 }
 
 async function fetchPersonalizedFeedRpc(
@@ -164,67 +93,30 @@ async function fetchPersonalizedFeedRpc(
   }));
 }
 
-async function fetchRandomProductIds(limit: number): Promise<string[]> {
-  const { data, error } = await supabase.rpc('get_personalized_feed', {
-    p_user_id: null,
-    p_session_id: null,
-    p_limit: limit,
-    p_board_size: 8,
-  });
-
-  if (error || !data?.length) {
-    const { data: rows, error: fetchError } = await supabaseData
-      .from('products')
-      .select('id')
-      .eq('is_active', true)
-      .not('image_url', 'is', null)
-      .limit(limit);
-
-    if (fetchError) throw new Error(fetchError.message);
-    return shuffle((rows ?? []).map((row) => String(row.id))).slice(0, limit);
-  }
-
-  return data.map((row: { product_id: string }) => row.product_id);
-}
-
 export async function fetchPersonalizedProducts(
   userId: string | null,
   sessionId: string | null,
+  savedIdsOverride?: Set<string>,
 ): Promise<{ products: Product[]; scores: Map<string, number> }> {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Check your .env file.');
   }
 
-  const scores = new Map<string, number>();
-  let orderedIds: string[] = [];
+  const savedIds = savedIdsOverride ?? (await fetchSavedProductIds(userId));
 
-  try {
-    const ranked = await fetchPersonalizedFeedRpc(userId, sessionId);
-    orderedIds = ranked.map((r) => r.product_id);
-    for (const r of ranked) scores.set(r.product_id, r.score);
-  } catch {
-    const ctx = await buildRuleRankContext(userId, sessionId);
-    const explorationRate = userId ? 0.15 : 0.25;
-    orderedIds = await fetchRandomProductIds(DISCOVER_PRODUCT_LIMIT * 2);
-    const candidates = await fetchProductsByIds(orderedIds);
-    const ranked = candidates
-      .map((product) => ({
-        product,
-        score: scoreProductRuleBased(product, ctx, explorationRate),
-      }))
-      .sort((a, b) => b.score - a.score);
+  const ranked = await fetchPersonalizedFeedRpc(userId, sessionId);
+  let orderedIds = ranked.map((r) => r.product_id);
+  let scores = new Map<string, number>();
+  for (const r of ranked) scores.set(r.product_id, r.score);
 
-    orderedIds = ranked.map((r) => r.product.id);
-    for (const r of ranked) scores.set(r.product.id, r.score);
-  }
+  ({ ids: orderedIds, scores } = excludeSavedProducts(orderedIds, scores, savedIds));
 
   if (!orderedIds.length) {
-    orderedIds = await fetchRandomProductIds(DISCOVER_PRODUCT_LIMIT);
+    throw new Error('No discover products available. Save fewer items or check your catalog.');
   }
 
-  const products = await fetchProductsByIds(
-    orderedIds.slice(0, DISCOVER_PRODUCT_LIMIT),
-  );
+  const products = (await fetchProductsByIds(orderedIds.slice(0, DISCOVER_PRODUCT_LIMIT)))
+    .filter((product) => !savedIds.has(product.id));
 
   return { products, scores };
 }

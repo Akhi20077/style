@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { useSaved } from '../contexts/SavedContext';
 import { getOrCreateSessionId } from '../lib/session';
 import { filterProducts } from '../lib/products';
 import {
@@ -24,6 +25,9 @@ function buildBoardFromPool(
 
 export function useMoodboard() {
   const { user } = useAuth();
+  const { savedIds } = useSaved();
+  const savedIdsRef = useRef(savedIds);
+  savedIdsRef.current = savedIds;
   const [productPool, setProductPool] = useState<Product[]>([]);
   const [productScores, setProductScores] = useState<Map<string, number>>(new Map());
   const [board, setBoard] = useState<Moodboard | null>(null);
@@ -43,6 +47,7 @@ export function useMoodboard() {
     const { products, scores } = await fetchPersonalizedProducts(
       user?.id ?? null,
       sessionId,
+      savedIdsRef.current,
     );
 
     if (!products.length) {
