@@ -23,9 +23,14 @@ const MAX_PANEL_HEIGHT = Dimensions.get('window').height * 0.45;
 interface DiscoverTopBarProps {
   searchQuery: string;
   onSearchChange: (text: string) => void;
+  onboardingLocked?: boolean;
 }
 
-export function DiscoverTopBar({ searchQuery, onSearchChange }: DiscoverTopBarProps) {
+export function DiscoverTopBar({
+  searchQuery,
+  onSearchChange,
+  onboardingLocked = false,
+}: DiscoverTopBarProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
@@ -103,27 +108,32 @@ export function DiscoverTopBar({ searchQuery, onSearchChange }: DiscoverTopBarPr
       ) : null}
 
       <View style={[styles.barRow, { top: barTop }]} pointerEvents="auto">
-        <View style={styles.searchBar}>
+        <View style={[styles.searchBar, onboardingLocked && styles.locked]}>
           <Ionicons name="search" size={16} color="#6B6B6B" />
           <TextInput
             value={searchQuery}
             onChangeText={onSearchChange}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            placeholder="Search brands, styles, people..."
+            placeholder={onboardingLocked ? 'Finish onboarding first' : 'Search brands, styles, people...'}
             placeholderTextColor="#6B6B6B"
             style={styles.searchInput}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
+            editable={!onboardingLocked}
           />
-          {searchQuery.length > 0 ? (
+          {searchQuery.length > 0 && !onboardingLocked ? (
             <Pressable onPress={() => onSearchChange('')} hitSlop={8}>
               <Ionicons name="close-circle" size={16} color="#6B6B6B" />
             </Pressable>
           ) : null}
         </View>
-        <ProfileAvatarButton />
+        {onboardingLocked ? (
+          <View style={styles.lockedAvatar} />
+        ) : (
+          <ProfileAvatarButton />
+        )}
       </View>
     </View>
   );
@@ -197,5 +207,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#F5F5F5',
     paddingVertical: 0,
+  },
+  locked: {
+    opacity: 0.45,
+  },
+  lockedAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(28,28,28,0.95)',
+    borderWidth: 1,
+    borderColor: 'rgba(42,42,42,0.8)',
+    opacity: 0.45,
   },
 });

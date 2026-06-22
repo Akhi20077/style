@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { EventsProvider } from '../contexts/EventsContext';
 import { SavedProvider } from '../contexts/SavedContext';
+import { OnboardingProvider } from '../contexts/OnboardingContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 function RootLayoutNav() {
@@ -57,7 +58,9 @@ export default function RootLayout() {
       <AuthProvider>
         <EventsProvider>
           <SavedProvider>
-            <RootLayoutNav />
+            <OnboardingProvider>
+              <RootLayoutNav />
+            </OnboardingProvider>
           </SavedProvider>
         </EventsProvider>
       </AuthProvider>

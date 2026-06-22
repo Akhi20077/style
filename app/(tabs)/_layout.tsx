@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { Tabs } from 'expo-router';
 import { Platform, Text, View } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
+import { useOnboarding } from '../../contexts/OnboardingContext';
 import { getUserProfile } from '../../lib/userProfile';
 
 function ProfileTabIcon({ focused }: { focused: boolean }) {
@@ -38,6 +39,8 @@ function ProfileTabIcon({ focused }: { focused: boolean }) {
 }
 
 export default function TabLayout() {
+  const { isOnboarding } = useOnboarding();
+
   return (
     <Tabs
       screenOptions={{
@@ -88,6 +91,20 @@ export default function TabLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ focused }) => <ProfileTabIcon focused={focused} />,
+          tabBarButton: isOnboarding
+            ? (props) => (
+                <View style={props.style} accessibilityState={props.accessibilityState}>
+                  <View style={{ opacity: 0.35 }}>{props.children}</View>
+                </View>
+              )
+            : undefined,
+        }}
+        listeners={{
+          tabPress: (event) => {
+            if (isOnboarding) {
+              event.preventDefault();
+            }
+          },
         }}
       />
       <Tabs.Screen

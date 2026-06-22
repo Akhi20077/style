@@ -17,6 +17,7 @@ import { Moodboard } from '../../types/feed';
 import { DiscoverTopBar } from './DiscoverTopBar';
 import { MoodboardPage } from './MoodboardPage';
 import { SwipeHint } from './SwipeHint';
+import { useOnboarding } from '../../contexts/OnboardingContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SWIPE_THRESHOLD = 64;
@@ -58,6 +59,7 @@ export function SwipeRefreshFeed({
   searchQuery,
   onSearchChange,
 }: SwipeRefreshFeedProps) {
+  const { isOnboarding, recordScroll } = useOnboarding();
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
 
@@ -114,6 +116,7 @@ export function SwipeRefreshFeed({
       .then(() => {
         playEnterAnimation();
         triggerHaptic('success');
+        recordScroll();
       })
       .catch(() => {
         resetGesture();
@@ -121,7 +124,7 @@ export function SwipeRefreshFeed({
       .finally(() => {
         isRefreshing.value = false;
       });
-  }, [isRefreshing, translateY, scale, peekOpacity, playEnterAnimation, resetGesture]);
+  }, [isRefreshing, translateY, scale, peekOpacity, playEnterAnimation, resetGesture, recordScroll]);
 
   const onSwipeCommit = useCallback(() => {
     triggerHaptic('light');
@@ -226,7 +229,11 @@ export function SwipeRefreshFeed({
         </Animated.View>
       </GestureDetector>
 
-      <DiscoverTopBar searchQuery={searchQuery} onSearchChange={onSearchChange} />
+      <DiscoverTopBar
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        onboardingLocked={isOnboarding}
+      />
 
       <Animated.View
         className="pointer-events-none absolute inset-0 bg-style-periwinkle"

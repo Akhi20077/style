@@ -1,4 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
+import { OnboardingOverlay } from '../../components/onboarding/OnboardingOverlay';
 import { VerticalFeed } from '../../components/feed/VerticalFeed';
 
 export default function DiscoverScreen() {
@@ -6,6 +7,7 @@ export default function DiscoverScreen() {
     <>
       <StatusBar style="light" />
       <VerticalFeed />
+      <OnboardingOverlay />
     </>
   );
 }
