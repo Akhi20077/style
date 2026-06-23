@@ -10,6 +10,9 @@ export function VerticalFeed() {
     error,
     searchQuery,
     setSearchQuery,
+    filters,
+    setFilters,
+    filterFacets,
     reload,
     refresh,
   } = useMoodboard();
@@ -43,6 +46,9 @@ export function VerticalFeed() {
           refreshing={refreshing}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
+          filters={filters}
+          onFiltersChange={setFilters}
+          filterFacets={filterFacets}
         />
       )}
     </View>

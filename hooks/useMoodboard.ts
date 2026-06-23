@@ -4,12 +4,19 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSaved } from '../contexts/SavedContext';
 import { flushPendingEvents } from '../lib/events';
 import { getOrCreateSessionId } from '../lib/session';
-import { filterProducts } from '../lib/products';
+import {
+  filterProductPool,
+  hasActiveConstraints,
+  mergeFacetsFromProducts,
+  DEFAULT_FEED_FILTERS,
+} from '../lib/filters';
+import { fetchFilterFacets } from '../lib/filterFacets';
 import {
   buildPersonalizedMoodboard,
   fetchPersonalizedProducts,
 } from '../lib/recommendations';
 import { Moodboard, Product } from '../types/feed';
+import { FeedFilters, FilterFacets } from '../types/filters';
 
 const BOARD_SIZE = 8;
 
@@ -17,10 +24,12 @@ function buildBoardFromPool(
   pool: Product[],
   scores: Map<string, number>,
   query: string,
+  filters: FeedFilters,
   excludeIds: Set<string>,
 ): Moodboard | null {
-  const filtered = filterProducts(pool, query);
-  const source = filtered.length >= 4 ? filtered : pool;
+  const filtered = filterProductPool(pool, query, filters);
+  const strict = hasActiveConstraints(query, filters);
+  const source = strict ? filtered : filtered.length >= 4 ? filtered : pool;
   const sourceScores = new Map(
     source.map((p) => [p.id, scores.get(p.id) ?? 0]),
   );
@@ -41,10 +50,23 @@ export function useMoodboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [filters, setFilters] = useState<FeedFilters>(DEFAULT_FEED_FILTERS);
+  const [filterFacets, setFilterFacets] = useState<FilterFacets>({ brands: [], tags: [] });
   const hasLoaded = useRef(false);
-  const searchQueryRef = useRef(searchQuery);
+  const debouncedSearchQueryRef = useRef(debouncedSearchQuery);
+  const filtersRef = useRef(filters);
   const sessionIdRef = useRef<string | null>(null);
-  searchQueryRef.current = searchQuery;
+  debouncedSearchQueryRef.current = debouncedSearchQuery;
+  filtersRef.current = filters;
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [searchQuery]);
 
   const registerShownProducts = useCallback((products: Product[]) => {
     for (const product of products) {
@@ -87,7 +109,8 @@ export function useMoodboard() {
     const nextBoard = buildBoardFromPool(
       products,
       scores,
-      searchQueryRef.current,
+      debouncedSearchQueryRef.current,
+      filtersRef.current,
       shownProductIdsRef.current,
     );
 
@@ -96,7 +119,8 @@ export function useMoodboard() {
       const retryBoard = buildBoardFromPool(
         products,
         scores,
-        searchQueryRef.current,
+        debouncedSearchQueryRef.current,
+        filtersRef.current,
         shownProductIdsRef.current,
       );
       if (retryBoard) {
@@ -118,7 +142,8 @@ export function useMoodboard() {
     let nextFromPool = buildBoardFromPool(
       productPool,
       productScores,
-      searchQueryRef.current,
+      debouncedSearchQueryRef.current,
+      filtersRef.current,
       shownProductIdsRef.current,
     );
 
@@ -127,7 +152,8 @@ export function useMoodboard() {
       nextFromPool = buildBoardFromPool(
         productPool,
         productScores,
-        searchQueryRef.current,
+        debouncedSearchQueryRef.current,
+        filtersRef.current,
         shownProductIdsRef.current,
       );
     }
@@ -181,18 +207,53 @@ export function useMoodboard() {
   }, [refreshing, advanceBoard]);
 
   useEffect(() => {
-    if (!productPool.length || !searchQuery.trim()) return;
+    if (!productPool.length) return;
     const nextBoard = buildBoardFromPool(
       productPool,
       productScores,
-      searchQuery,
+      debouncedSearchQuery,
+      filters,
       shownProductIdsRef.current,
     );
     if (nextBoard) {
       setBoard(nextBoard);
       registerShownProducts(nextBoard.products);
+    } else if (hasActiveConstraints(debouncedSearchQuery, filters)) {
+      shownProductIdsRef.current.clear();
+      const retryBoard = buildBoardFromPool(
+        productPool,
+        productScores,
+        debouncedSearchQuery,
+        filters,
+        shownProductIdsRef.current,
+      );
+      if (retryBoard) {
+        setBoard(retryBoard);
+        registerShownProducts(retryBoard.products);
+      }
     }
-  }, [searchQuery, productPool, productScores, registerShownProducts]);
+  }, [debouncedSearchQuery, filters, productPool, productScores, registerShownProducts]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchFilterFacets()
+      .then((facets) => {
+        if (!cancelled) setFilterFacets(facets);
+      })
+      .catch(() => {
+        if (!cancelled) setFilterFacets({ brands: [], tags: [] });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!productPool.length) return;
+    setFilterFacets((current) => mergeFacetsFromProducts(current, productPool));
+  }, [productPool]);
 
   useFocusEffect(
     useCallback(() => {
@@ -219,6 +280,9 @@ export function useMoodboard() {
     error,
     searchQuery,
     setSearchQuery,
+    filters,
+    setFilters,
+    filterFacets,
     reload: load,
     refresh,
   };
