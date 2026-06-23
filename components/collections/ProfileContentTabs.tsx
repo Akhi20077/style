@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-export type ProfileTab = 'items' | 'collections';
+export type ProfileTab = 'posts' | 'items' | 'collections';
 
 interface ProfileContentTabsProps {
   activeTab: ProfileTab;
@@ -12,6 +12,20 @@ export function ProfileContentTabs({ activeTab, onTabChange }: ProfileContentTab
   return (
     <View style={styles.container}>
       <Pressable
+        onPress={() => onTabChange('posts')}
+        style={[styles.tab, activeTab === 'posts' && styles.tabActive]}
+      >
+        <Ionicons
+          name={activeTab === 'posts' ? 'grid' : 'grid-outline'}
+          size={18}
+          color={activeTab === 'posts' ? '#F5F5F5' : '#6B6B6B'}
+        />
+        <Text style={[styles.tabText, activeTab === 'posts' && styles.tabTextActive]}>
+          Posts
+        </Text>
+      </Pressable>
+
+      <Pressable
         onPress={() => onTabChange('items')}
         style={[styles.tab, activeTab === 'items' && styles.tabActive]}
       >
@@ -21,7 +35,7 @@ export function ProfileContentTabs({ activeTab, onTabChange }: ProfileContentTab
           color={activeTab === 'items' ? '#F5F5F5' : '#6B6B6B'}
         />
         <Text style={[styles.tabText, activeTab === 'items' && styles.tabTextActive]}>
-          Saved items
+          Saved
         </Text>
       </Pressable>
 
@@ -53,7 +67,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 12,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
@@ -62,7 +76,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#7678ED',
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: '#6B6B6B',
   },

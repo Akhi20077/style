@@ -26,6 +26,7 @@ import { ProfileContentTabs, ProfileTab } from '../collections/ProfileContentTab
 import { ProfileCollectionsGrid } from '../collections/ProfileCollectionsGrid';
 import { CreateCollectionModal } from '../collections/CreateCollectionModal';
 import { AddToCollectionSheet } from '../collections/AddToCollectionSheet';
+import { ProfilePostsGrid } from '../posts/ProfilePostsGrid';
 import { createCollection } from '../../lib/collections';
 import { Product } from '../../types/feed';
 
@@ -42,10 +43,10 @@ export function InstagramProfileView({
   const router = useRouter();
   const { user, signOut, changeAvatar } = useAuth();
   const { toggleSave } = useSaved();
-  const { profile, stats, posts, collections, isFollowingUser, loading, refreshing, error, refresh } =
+  const { profile, stats, savedItems, fitPosts, collections, isFollowingUser, loading, refreshing, error, refresh } =
     useProfileData(userId, isOwnProfile);
 
-  const [activeTab, setActiveTab] = useState<ProfileTab>('items');
+  const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [collectionProduct, setCollectionProduct] = useState<Product | null>(null);
@@ -240,9 +241,16 @@ export function InstagramProfileView({
         <View style={styles.contentSection}>
           <ProfileContentTabs activeTab={activeTab} onTabChange={setActiveTab} />
 
-          {activeTab === 'items' ? (
+          {activeTab === 'posts' ? (
+            <ProfilePostsGrid
+              postImageUrls={fitPosts.map((post) => ({ id: post.id, imageUrl: post.imageUrl }))}
+              isOwnProfile={isOwnProfile}
+              onPostPress={(postId) => router.push(`/post/${postId}` as Href)}
+              onCreatePress={isOwnProfile ? () => router.push('/post/create' as Href) : undefined}
+            />
+          ) : activeTab === 'items' ? (
             <ProfileSavedGrid
-              posts={posts}
+              posts={savedItems}
               isOwnProfile={isOwnProfile}
               onRemove={
                 isOwnProfile

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fetchUserFitPosts } from '../lib/posts';
 import { fetchUserCollections } from '../lib/collections';
 import { fetchSavedProducts } from '../lib/savedItems';
 import {
@@ -9,13 +10,15 @@ import {
 import { isFollowing } from '../lib/social';
 import { Product } from '../types/feed';
 import { CollectionSummary } from '../types/collections';
+import { FitPostSummary } from '../types/posts';
 import { ProfileStats, PublicProfile } from '../types/social';
 import { useAuth } from '../contexts/AuthContext';
 
 interface UseProfileDataResult {
   profile: PublicProfile | null;
   stats: ProfileStats;
-  posts: Product[];
+  savedItems: Product[];
+  fitPosts: FitPostSummary[];
   collections: CollectionSummary[];
   isFollowingUser: boolean;
   loading: boolean;
@@ -34,7 +37,8 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
   const { user } = useAuth();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
-  const [posts, setPosts] = useState<Product[]>([]);
+  const [savedItems, setSavedItems] = useState<Product[]>([]);
+  const [fitPosts, setFitPosts] = useState<FitPostSummary[]>([]);
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [isFollowingUser, setIsFollowingUser] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -56,9 +60,10 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
         throw new Error('Profile not found.');
       }
 
-      const [statsData, postsData, collectionsData, followingState] = await Promise.all([
+      const [statsData, savedData, fitPostsData, collectionsData, followingState] = await Promise.all([
         fetchProfileStats(userId),
         fetchSavedProducts(userId),
+        fetchUserFitPosts(userId),
         fetchUserCollections(userId),
         !isOwnProfile && user
           ? isFollowing(user.id, userId)
@@ -67,7 +72,8 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
 
       setProfile(profileData);
       setStats(statsData);
-      setPosts(postsData);
+      setSavedItems(savedData);
+      setFitPosts(fitPostsData);
       setCollections(collectionsData);
       setIsFollowingUser(followingState);
       setError(null);
@@ -90,7 +96,8 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
   return {
     profile,
     stats,
-    posts,
+    savedItems,
+    fitPosts,
     collections,
     isFollowingUser,
     loading,
