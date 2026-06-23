@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActionSheetIOS,
@@ -22,6 +22,12 @@ import { followUser, unfollowUser } from '../../lib/social';
 import { ProfileHeader } from './ProfileHeader';
 import { ProfileSavedGrid } from './ProfileSavedGrid';
 import { useSaved } from '../../contexts/SavedContext';
+import { ProfileContentTabs, ProfileTab } from '../collections/ProfileContentTabs';
+import { ProfileCollectionsGrid } from '../collections/ProfileCollectionsGrid';
+import { CreateCollectionModal } from '../collections/CreateCollectionModal';
+import { AddToCollectionSheet } from '../collections/AddToCollectionSheet';
+import { createCollection } from '../../lib/collections';
+import { Product } from '../../types/feed';
 
 interface InstagramProfileViewProps {
   userId: string;
@@ -36,8 +42,14 @@ export function InstagramProfileView({
   const router = useRouter();
   const { user, signOut, changeAvatar } = useAuth();
   const { toggleSave } = useSaved();
-  const { profile, stats, posts, isFollowingUser, loading, refreshing, error, refresh } =
+  const { profile, stats, posts, collections, isFollowingUser, loading, refreshing, error, refresh } =
     useProfileData(userId, isOwnProfile);
+
+  const [activeTab, setActiveTab] = useState<ProfileTab>('items');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [collectionProduct, setCollectionProduct] = useState<Product | null>(null);
+  const [addToCollectionOpen, setAddToCollectionOpen] = useState(false);
 
   const [followLoading, setFollowLoading] = useState(false);
   const [avatarLoading, setAvatarLoading] = useState(false);
@@ -97,6 +109,28 @@ export function InstagramProfileView({
     await signOut();
     router.replace('/');
   }, [router, signOut]);
+
+  const handleCreateCollection = useCallback(
+    async (name: string, description: string) => {
+      if (!user) return;
+      setCreating(true);
+      try {
+        const created = await createCollection(user.id, name, description);
+        setCreateOpen(false);
+        setActiveTab('collections');
+        await refresh();
+        router.push(`/collection/${created.id}` as Href);
+      } finally {
+        setCreating(false);
+      }
+    },
+    [user, refresh, router],
+  );
+
+  const openAddToCollection = useCallback((product: Product) => {
+    setCollectionProduct(product);
+    setAddToCollectionOpen(true);
+  }, []);
 
   const openMenu = useCallback(() => {
     const options = ['Edit profile', 'Log out', 'Cancel'];
@@ -203,23 +237,53 @@ export function InstagramProfileView({
           avatarLoading={avatarLoading}
         />
 
-        <View style={styles.savedSection}>
-          <Text style={styles.savedSectionLabel}>Saved</Text>
-          <ProfileSavedGrid
-            posts={posts}
-            isOwnProfile={isOwnProfile}
-            onRemove={
-              isOwnProfile
-                ? async (product) => {
-                    await toggleSave(product);
-                    await refresh();
-                  }
-                : undefined
-            }
-            emptyLabel={isOwnProfile ? 'No saved items yet' : 'No saved items'}
-          />
+        <View style={styles.contentSection}>
+          <ProfileContentTabs activeTab={activeTab} onTabChange={setActiveTab} />
+
+          {activeTab === 'items' ? (
+            <ProfileSavedGrid
+              posts={posts}
+              isOwnProfile={isOwnProfile}
+              onRemove={
+                isOwnProfile
+                  ? async (product) => {
+                      await toggleSave(product);
+                      await refresh();
+                    }
+                  : undefined
+              }
+              onAddToCollection={isOwnProfile ? openAddToCollection : undefined}
+              emptyLabel={isOwnProfile ? 'No saved items yet' : 'No saved items'}
+            />
+          ) : (
+            <ProfileCollectionsGrid
+              collections={collections}
+              isOwnProfile={isOwnProfile}
+              onCollectionPress={(collectionId) =>
+                router.push(`/collection/${collectionId}` as Href)
+              }
+              onCreatePress={isOwnProfile ? () => setCreateOpen(true) : undefined}
+            />
+          )}
         </View>
       </ScrollView>
+
+      <CreateCollectionModal
+        visible={createOpen}
+        loading={creating}
+        onClose={() => setCreateOpen(false)}
+        onCreate={handleCreateCollection}
+      />
+
+      <AddToCollectionSheet
+        visible={addToCollectionOpen}
+        product={collectionProduct}
+        onClose={() => {
+          setAddToCollectionOpen(false);
+          setCollectionProduct(null);
+        }}
+        onUpdated={refresh}
+      />
     </View>
   );
 }
@@ -286,19 +350,9 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     marginTop: 1,
   },
-  savedSection: {
+  contentSection: {
     marginTop: 20,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#2A2A2A',
-    paddingTop: 16,
-  },
-  savedSectionLabel: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: '#6B6B6B',
   },
 });

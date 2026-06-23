@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { fetchUserCollections } from '../lib/collections';
 import { fetchSavedProducts } from '../lib/savedItems';
 import {
   ensureCurrentUserProfile,
@@ -7,6 +8,7 @@ import {
 } from '../lib/profiles';
 import { isFollowing } from '../lib/social';
 import { Product } from '../types/feed';
+import { CollectionSummary } from '../types/collections';
 import { ProfileStats, PublicProfile } from '../types/social';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -14,6 +16,7 @@ interface UseProfileDataResult {
   profile: PublicProfile | null;
   stats: ProfileStats;
   posts: Product[];
+  collections: CollectionSummary[];
   isFollowingUser: boolean;
   loading: boolean;
   refreshing: boolean;
@@ -32,6 +35,7 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
   const [posts, setPosts] = useState<Product[]>([]);
+  const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [isFollowingUser, setIsFollowingUser] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -52,9 +56,10 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
         throw new Error('Profile not found.');
       }
 
-      const [statsData, postsData, followingState] = await Promise.all([
+      const [statsData, postsData, collectionsData, followingState] = await Promise.all([
         fetchProfileStats(userId),
         fetchSavedProducts(userId),
+        fetchUserCollections(userId),
         !isOwnProfile && user
           ? isFollowing(user.id, userId)
           : Promise.resolve(false),
@@ -63,6 +68,7 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
       setProfile(profileData);
       setStats(statsData);
       setPosts(postsData);
+      setCollections(collectionsData);
       setIsFollowingUser(followingState);
       setError(null);
     } catch (err) {
@@ -85,6 +91,7 @@ export function useProfileData(userId: string | null, isOwnProfile: boolean): Us
     profile,
     stats,
     posts,
+    collections,
     isFollowingUser,
     loading,
     refreshing,

@@ -15,9 +15,10 @@ export const SAVED_CARD_WIDTH =
 interface SavedProductCardProps {
   product: Product;
   onRemove?: () => void;
+  onAddToCollection?: () => void;
 }
 
-export function SavedProductCard({ product, onRemove }: SavedProductCardProps) {
+export function SavedProductCard({ product, onRemove, onAddToCollection }: SavedProductCardProps) {
   const hasLink = Boolean(product.sourceUrl);
   const imageHeight = SAVED_CARD_WIDTH * 1.3;
   const images = product.imageUrls.length ? product.imageUrls : [product.imageUrl];
@@ -41,6 +42,16 @@ export function SavedProductCard({ product, onRemove }: SavedProductCardProps) {
           className="absolute right-2 top-2 rounded-full bg-black/55 p-1.5"
         >
           <Ionicons name="close" size={14} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
+
+      {onAddToCollection ? (
+        <Pressable
+          onPress={onAddToCollection}
+          hitSlop={8}
+          className="absolute left-2 top-2 rounded-full bg-black/55 p-1.5"
+        >
+          <Ionicons name="albums-outline" size={14} color="#F7B801" />
         </Pressable>
       ) : null}
 
