@@ -35,6 +35,13 @@ export interface FitPostDetail extends FitPostSummary {
   likedByViewer: boolean;
 }
 
+export interface FitPostFeedItem extends FitPostSummary {
+  author: PostAuthor;
+  tags: PostTag[];
+  likeCount: number;
+  likedByViewer: boolean;
+}
+
 export interface DraftPostTag {
   id: string;
   product: Product | null;

@@ -1,4 +1,4 @@
-import { CreatePostTagInput, FitPostDetail, FitPostSummary, PostAuthor, PostTag } from '../types/posts';
+import { CreatePostTagInput, FitPostDetail, FitPostFeedItem, FitPostSummary, PostAuthor, PostTag } from '../types/posts';
 import { Product } from '../types/feed';
 import { mapRowToProduct, normalizeProductRow } from './products';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -222,6 +222,102 @@ export async function togglePostLike(
   }
 
   return fetchPostLikeState(postId, userId);
+}
+
+export async function fetchPopularFeedPosts(
+  viewerId?: string | null,
+  limit = 30,
+): Promise<FitPostFeedItem[]> {
+  requireSupabase();
+
+  const { data: posts, error } = await supabase
+    .from('fit_posts')
+    .select('id, user_id, image_url, caption, created_at, updated_at')
+    .order('created_at', { ascending: false })
+    .limit(Math.max(limit, 50));
+
+  if (error) throw new Error(error.message);
+  if (!posts?.length) return [];
+
+  const rows = posts as DbFitPostRow[];
+  const postIds = rows.map((p) => p.id);
+  const userIds = [...new Set(rows.map((p) => p.user_id))];
+
+  const [likesResult, tagsResult, profilesResult] = await Promise.all([
+    supabase.from('fit_post_likes').select('post_id, user_id').in('post_id', postIds),
+    supabase
+      .from('fit_post_tags')
+      .select(`
+        id,
+        post_id,
+        product_id,
+        custom_label,
+        custom_image_url,
+        custom_source_url,
+        position_x,
+        position_y,
+        products (${PRODUCT_SELECT})
+      `)
+      .in('post_id', postIds)
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('profiles')
+      .select('id, username, display_name, avatar_url')
+      .in('id', userIds),
+  ]);
+
+  if (likesResult.error) throw new Error(likesResult.error.message);
+  if (tagsResult.error) throw new Error(tagsResult.error.message);
+  if (profilesResult.error) throw new Error(profilesResult.error.message);
+
+  const likeCounts = new Map<string, number>();
+  const viewerLiked = new Set<string>();
+
+  for (const like of likesResult.data ?? []) {
+    const postId = like.post_id as string;
+    likeCounts.set(postId, (likeCounts.get(postId) ?? 0) + 1);
+    if (viewerId && like.user_id === viewerId) {
+      viewerLiked.add(postId);
+    }
+  }
+
+  const profileMap = new Map<string, DbProfileRow>();
+  for (const profile of (profilesResult.data ?? []) as DbProfileRow[]) {
+    profileMap.set(profile.id, profile);
+  }
+
+  const tagsByPost = new Map<string, PostTag[]>();
+  for (const tagRow of (tagsResult.data ?? []) as DbFitPostTagRow[]) {
+    const tag = mapTag(tagRow);
+    const list = tagsByPost.get(tag.postId) ?? [];
+    list.push(tag);
+    tagsByPost.set(tag.postId, list);
+  }
+
+  const tagCounts = new Map<string, number>();
+  for (const [postId, tags] of tagsByPost) {
+    tagCounts.set(postId, tags.length);
+  }
+
+  const items: FitPostFeedItem[] = rows.map((row) => ({
+    id: row.id,
+    userId: row.user_id,
+    imageUrl: row.image_url,
+    caption: row.caption,
+    tagCount: tagCounts.get(row.id) ?? 0,
+    createdAt: row.created_at,
+    author: mapAuthor(profileMap.get(row.user_id) ?? null, row.user_id),
+    tags: tagsByPost.get(row.id) ?? [],
+    likeCount: likeCounts.get(row.id) ?? 0,
+    likedByViewer: viewerLiked.has(row.id),
+  }));
+
+  items.sort((a, b) => {
+    if (b.likeCount !== a.likeCount) return b.likeCount - a.likeCount;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+
+  return items.slice(0, limit);
 }
 
 export async function searchCatalogProducts(query: string, limit = 12): Promise<Product[]> {
