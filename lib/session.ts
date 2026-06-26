@@ -30,3 +30,10 @@ export async function getOrCreateSessionId(): Promise<string> {
 export async function touchSession(): Promise<void> {
   await storage.setItem(SESSION_STARTED_KEY, String(Date.now()));
 }
+
+export async function rotateSessionId(): Promise<string> {
+  const sessionId = createSessionId();
+  await storage.setItem(SESSION_KEY, sessionId);
+  await storage.setItem(SESSION_STARTED_KEY, String(Date.now()));
+  return sessionId;
+}

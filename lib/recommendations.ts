@@ -158,11 +158,58 @@ async function fetchPersonalizedFeedRpc(
   }));
 }
 
+async function fetchCatalogFallback(
+  seenIds: Set<string>,
+  includeSaved: boolean,
+  savedIds: Set<string>,
+): Promise<{ products: Product[]; scores: Map<string, number> }> {
+  const { data, error } = await supabaseData
+    .from('products')
+    .select(PRODUCT_SELECT)
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(120);
+
+  if (error) throw new Error(error.message);
+
+  let products = (data ?? [])
+    .filter(hasValidImageUrl)
+    .map((row) => mapRowToProduct(normalizeProductRow(row)));
+
+  if (!includeSaved && savedIds.size > 0) {
+    products = products.filter((product) => !savedIds.has(product.id));
+  }
+
+  if (seenIds.size > 0) {
+    const unseen = products.filter((product) => !seenIds.has(product.id));
+    if (unseen.length >= 8) {
+      products = unseen;
+    }
+  }
+
+  if (!products.length) {
+    throw new Error(
+      'No discover products available. Import more catalog items or check your Supabase setup.',
+    );
+  }
+
+  const scores = new Map<string, number>();
+  products.forEach((product, index) => {
+    scores.set(product.id, 1 - index * 0.001);
+  });
+
+  return {
+    products: interleaveProductsByBrand(products.slice(0, DISCOVER_PRODUCT_LIMIT), scores),
+    scores,
+  };
+}
+
 export async function fetchPersonalizedProducts(
   userId: string | null,
   sessionId: string | null,
   savedIdsOverride?: Set<string>,
   seenProductIds?: Set<string>,
+  options?: { allowSavedFallback?: boolean },
 ): Promise<{ products: Product[]; scores: Map<string, number> }> {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Check your .env file.');
@@ -170,8 +217,14 @@ export async function fetchPersonalizedProducts(
 
   const savedIds = savedIdsOverride ?? (await fetchSavedProductIds(userId));
   const seenIds = seenProductIds ?? new Set<string>();
+  const allowSavedFallback = options?.allowSavedFallback ?? true;
 
-  const ranked = await fetchPersonalizedFeedRpc(userId, sessionId);
+  let ranked: RankedProductRef[] = [];
+  try {
+    ranked = await fetchPersonalizedFeedRpc(userId, sessionId);
+  } catch {
+    return fetchCatalogFallback(seenIds, allowSavedFallback, savedIds);
+  }
   let orderedIds = ranked.map((r) => r.product_id);
   let scores = new Map<string, number>();
   for (const r of ranked) scores.set(r.product_id, r.score);
@@ -187,15 +240,19 @@ export async function fetchPersonalizedProducts(
   }
 
   if (!orderedIds.length) {
-    throw new Error('No discover products available. Save fewer items or check your catalog.');
+    return fetchCatalogFallback(seenIds, allowSavedFallback, savedIds);
   }
 
-  const products = interleaveProductsByBrand(
+  let products = interleaveProductsByBrand(
     (await fetchProductsByIds(orderedIds.slice(0, DISCOVER_PRODUCT_LIMIT))).filter(
       (product) => !savedIds.has(product.id),
     ),
     scores,
   );
+
+  if (!products.length) {
+    return fetchCatalogFallback(seenIds, allowSavedFallback, savedIds);
+  }
 
   return { products, scores };
 }

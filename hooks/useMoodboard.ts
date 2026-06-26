@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSaved } from '../contexts/SavedContext';
 import { flushPendingEvents } from '../lib/events';
-import { getOrCreateSessionId } from '../lib/session';
+import { getOrCreateSessionId, rotateSessionId } from '../lib/session';
 import {
   filterProductPool,
   hasActiveConstraints,
@@ -54,11 +54,18 @@ export function useMoodboard() {
   const [filters, setFilters] = useState<FeedFilters>(DEFAULT_FEED_FILTERS);
   const [filterFacets, setFilterFacets] = useState<FilterFacets>({ brands: [], tags: [] });
   const hasLoaded = useRef(false);
+  const refreshingRef = useRef(false);
   const debouncedSearchQueryRef = useRef(debouncedSearchQuery);
   const filtersRef = useRef(filters);
+  const productPoolRef = useRef(productPool);
+  const productScoresRef = useRef(productScores);
+  const boardRef = useRef(board);
   const sessionIdRef = useRef<string | null>(null);
   debouncedSearchQueryRef.current = debouncedSearchQuery;
   filtersRef.current = filters;
+  productPoolRef.current = productPool;
+  productScoresRef.current = productScores;
+  boardRef.current = board;
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -74,10 +81,12 @@ export function useMoodboard() {
     }
   }, []);
 
-  const loadProducts = useCallback(async () => {
+  const loadProducts = useCallback(async (options?: { resetSession?: boolean }) => {
     await flushPendingEvents();
 
-    const sessionId = sessionIdRef.current ?? (await getOrCreateSessionId());
+    const sessionId = options?.resetSession
+      ? await rotateSessionId()
+      : (sessionIdRef.current ?? (await getOrCreateSessionId()));
     sessionIdRef.current = sessionId;
 
     let { products, scores } = await fetchPersonalizedProducts(
@@ -85,6 +94,7 @@ export function useMoodboard() {
       sessionId,
       savedIdsRef.current,
       shownProductIdsRef.current,
+      { allowSavedFallback: true },
     );
 
     if (!products.length && shownProductIdsRef.current.size > 0) {
@@ -94,6 +104,7 @@ export function useMoodboard() {
         sessionId,
         savedIdsRef.current,
         shownProductIdsRef.current,
+        { allowSavedFallback: true },
       ));
     }
 
@@ -138,39 +149,6 @@ export function useMoodboard() {
     registerShownProducts(nextBoard.products);
   }, [user?.id, registerShownProducts]);
 
-  const advanceBoard = useCallback(async () => {
-    let nextFromPool = buildBoardFromPool(
-      productPool,
-      productScores,
-      debouncedSearchQueryRef.current,
-      filtersRef.current,
-      shownProductIdsRef.current,
-    );
-
-    if (!nextFromPool && productPool.length > 0 && shownProductIdsRef.current.size > 0) {
-      shownProductIdsRef.current.clear();
-      nextFromPool = buildBoardFromPool(
-        productPool,
-        productScores,
-        debouncedSearchQueryRef.current,
-        filtersRef.current,
-        shownProductIdsRef.current,
-      );
-    }
-
-    if (nextFromPool) {
-      setBoard(nextFromPool);
-      registerShownProducts(nextFromPool.products);
-      return;
-    }
-
-    try {
-      await loadProducts();
-    } catch {
-      // Keep the current board visible if we can't fetch more right now.
-    }
-  }, [productPool, productScores, loadProducts, registerShownProducts]);
-
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -188,29 +166,68 @@ export function useMoodboard() {
     }
   }, [loadProducts]);
 
-  const refresh = useCallback(async () => {
-    if (refreshing) return;
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (refreshingRef.current) return false;
 
+    refreshingRef.current = true;
     setRefreshing(true);
     setError(null);
 
     const minDelay = new Promise((resolve) => setTimeout(resolve, 420));
+    const previousBoardIds = new Set(boardRef.current?.products.map((p) => p.id) ?? []);
+
+    const buildNextBoard = (excludeIds: Set<string>) =>
+      buildBoardFromPool(
+        productPoolRef.current,
+        productScoresRef.current,
+        debouncedSearchQueryRef.current,
+        filtersRef.current,
+        excludeIds,
+      );
+
+    const boardsDiffer = (next: Moodboard | null) => {
+      if (!next || !boardRef.current) return Boolean(next);
+      const nextIds = next.products.map((p) => p.id).join(',');
+      const currentIds = boardRef.current.products.map((p) => p.id).join(',');
+      return nextIds !== currentIds;
+    };
 
     try {
-      await Promise.all([advanceBoard(), minDelay]);
+      let nextBoard = buildNextBoard(
+        new Set([...shownProductIdsRef.current, ...previousBoardIds]),
+      );
+
+      if (!nextBoard && shownProductIdsRef.current.size > 0) {
+        shownProductIdsRef.current.clear();
+        nextBoard = buildNextBoard(previousBoardIds);
+      }
+
+      if (nextBoard && boardsDiffer(nextBoard)) {
+        setBoard(nextBoard);
+        registerShownProducts(nextBoard.products);
+        await minDelay;
+        hasLoaded.current = true;
+        return true;
+      }
+
+      shownProductIdsRef.current.clear();
+      await Promise.all([loadProducts({ resetSession: true }), minDelay]);
       hasLoaded.current = true;
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to refresh products');
+      return false;
     } finally {
+      refreshingRef.current = false;
       setRefreshing(false);
     }
-  }, [refreshing, advanceBoard]);
+  }, [loadProducts, registerShownProducts]);
 
   useEffect(() => {
-    if (!productPool.length) return;
+    if (!productPoolRef.current.length) return;
     const nextBoard = buildBoardFromPool(
-      productPool,
-      productScores,
+      productPoolRef.current,
+      productScoresRef.current,
       debouncedSearchQuery,
       filters,
       shownProductIdsRef.current,
@@ -221,8 +238,8 @@ export function useMoodboard() {
     } else if (hasActiveConstraints(debouncedSearchQuery, filters)) {
       shownProductIdsRef.current.clear();
       const retryBoard = buildBoardFromPool(
-        productPool,
-        productScores,
+        productPoolRef.current,
+        productScoresRef.current,
         debouncedSearchQuery,
         filters,
         shownProductIdsRef.current,
@@ -232,7 +249,7 @@ export function useMoodboard() {
         registerShownProducts(retryBoard.products);
       }
     }
-  }, [debouncedSearchQuery, filters, productPool, productScores, registerShownProducts]);
+  }, [debouncedSearchQuery, filters, registerShownProducts]);
 
   useEffect(() => {
     let cancelled = false;
@@ -259,11 +276,8 @@ export function useMoodboard() {
     useCallback(() => {
       if (!hasLoaded.current) {
         load();
-        return;
       }
-
-      void advanceBoard();
-    }, [load, advanceBoard]),
+    }, [load]),
   );
 
   useEffect(() => {

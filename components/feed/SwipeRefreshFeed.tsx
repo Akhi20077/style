@@ -27,7 +27,7 @@ const VELOCITY_THRESHOLD = 580;
 interface SwipeRefreshFeedProps {
   board: Moodboard;
   boardIndex: number;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<boolean>;
   refreshing: boolean;
   searchQuery: string;
   onSearchChange: (text: string) => void;
@@ -120,7 +120,11 @@ export function SwipeRefreshFeed({
 
     onRefreshRef
       .current()
-      .then(() => {
+      .then((didRefresh) => {
+        if (!didRefresh) {
+          resetGesture();
+          return;
+        }
         playEnterAnimation();
         triggerHaptic('success');
         recordScroll();
