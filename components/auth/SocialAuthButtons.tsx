@@ -1,6 +1,6 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { AppleIcon } from '../icons/AppleIcon';
 import { GoogleIcon } from '../icons/GoogleIcon';
@@ -44,36 +44,79 @@ export function SocialAuthButtons({
   const showApple = Platform.OS === 'ios' ? appleAvailable : true;
 
   return (
-    <View className="gap-3">
-      {showApple && (
-        <Pressable
-          onPress={() => handleSocialSignIn('apple')}
-          disabled={loading}
-          className={`flex-row items-center justify-center gap-3 rounded-2xl bg-white py-4 ${
-            loading ? 'opacity-50' : 'opacity-100'
-          }`}
-        >
-          <AppleIcon size={20} color="#000000" />
-          <Text className="text-[15px] font-semibold text-black">Continue with Apple</Text>
-        </Pressable>
-      )}
-
+    <View style={styles.root}>
       <Pressable
         onPress={() => handleSocialSignIn('google')}
         disabled={loading}
-        className={`flex-row items-center justify-center gap-3 rounded-2xl border border-style-border bg-style-elevated py-4 ${
-          loading ? 'opacity-50' : 'opacity-100'
-        }`}
+        style={({ pressed }) => [
+          styles.outlineButton,
+          loading && styles.disabled,
+          pressed && !loading && styles.pressed,
+        ]}
       >
-        <GoogleIcon size={20} />
-        <Text className="text-[15px] font-semibold text-style-text">Continue with Google</Text>
+        <View style={styles.iconSlot}>
+          <GoogleIcon size={20} />
+        </View>
+        <Text style={styles.outlineLabel}>Continue with Google</Text>
       </Pressable>
 
-      {loading && (
-        <View className="items-center py-1">
-          <ActivityIndicator color="#7678ED" />
+      {showApple ? (
+        <Pressable
+          onPress={() => handleSocialSignIn('apple')}
+          disabled={loading}
+          style={({ pressed }) => [
+            styles.outlineButton,
+            loading && styles.disabled,
+            pressed && !loading && styles.pressed,
+          ]}
+        >
+          <View style={styles.iconSlot}>
+            <AppleIcon size={20} color="#FFFFFF" />
+          </View>
+          <Text style={styles.outlineLabel}>Continue with Apple</Text>
+        </Pressable>
+      ) : null}
+
+      {loading ? (
+        <View style={styles.spinner}>
+          <ActivityIndicator color="#1DB954" />
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    gap: 16,
+  },
+  outlineButton: {
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#727272',
+    backgroundColor: '#000000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconSlot: {
+    position: 'absolute',
+    left: 20,
+  },
+  outlineLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  spinner: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+});

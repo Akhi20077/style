@@ -83,12 +83,8 @@ export function pickMoodboardProductsClustered(
 
     for (const product of remaining) {
       if (picked.length >= target) break;
-      const taken = brandCounts.get(product.brand) ?? 0;
-      if (taken >= MAX_PER_BRAND) continue;
-
       picked.push(product);
       pickedIds.add(product.id);
-      brandCounts.set(product.brand, taken + 1);
     }
   }
 

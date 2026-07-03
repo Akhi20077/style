@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Dimensions, Platform, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -18,6 +18,7 @@ import { FeedFilters, FilterFacets } from '../../types/filters';
 import { DiscoverTopBar } from './DiscoverTopBar';
 import { MoodboardPage } from './MoodboardPage';
 import { SwipeHint } from './SwipeHint';
+import { useEvents } from '../../contexts/EventsContext';
 import { useOnboarding } from '../../contexts/OnboardingContext';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -67,20 +68,21 @@ export function SwipeRefreshFeed({
   filterFacets,
 }: SwipeRefreshFeedProps) {
   const { isOnboarding, recordScroll } = useOnboarding();
+  const { trackEvent } = useEvents();
   const onRefreshRef = useRef(onRefresh);
+  const boardRef = useRef(board);
+  const refreshingRef = useRef(refreshing);
   onRefreshRef.current = onRefresh;
+  boardRef.current = board;
+  refreshingRef.current = refreshing;
 
   const translateY = useSharedValue(0);
   const scale = useSharedValue(1);
   const progress = useSharedValue(0);
   const peekOpacity = useSharedValue(0);
   const flashOpacity = useSharedValue(0);
-  const isRefreshing = useSharedValue(false);
   const successOpacity = useSharedValue(0);
-
-  useEffect(() => {
-    isRefreshing.value = refreshing;
-  }, [refreshing, isRefreshing]);
+  const isLocked = useSharedValue(false);
 
   const resetGesture = useCallback(() => {
     translateY.value = withTiming(0, { duration: 220 });
@@ -88,6 +90,9 @@ export function SwipeRefreshFeed({
     progress.value = withTiming(0, { duration: 180 });
     peekOpacity.value = withTiming(0, { duration: 200 });
   }, [translateY, scale, progress, peekOpacity]);
+
+  const resetGestureRef = useRef(resetGesture);
+  resetGestureRef.current = resetGesture;
 
   const playEnterAnimation = useCallback(() => {
     translateY.value = SCREEN_HEIGHT * 0.04;
@@ -109,9 +114,11 @@ export function SwipeRefreshFeed({
   }, [translateY, scale, progress, peekOpacity, flashOpacity, successOpacity]);
 
   const handleRefresh = useCallback(() => {
-    if (isRefreshing.value) return;
+    if (refreshingRef.current) {
+      resetGesture();
+      return;
+    }
 
-    isRefreshing.value = true;
     triggerHaptic('medium');
 
     translateY.value = withTiming(-SCREEN_HEIGHT * 0.85, { duration: 300 });
@@ -125,61 +132,87 @@ export function SwipeRefreshFeed({
           resetGesture();
           return;
         }
+        for (const product of boardRef.current.products) {
+          void trackEvent('carousel_swipe', product.id);
+        }
         playEnterAnimation();
         triggerHaptic('success');
         recordScroll();
       })
       .catch(() => {
         resetGesture();
-      })
-      .finally(() => {
-        isRefreshing.value = false;
       });
-  }, [isRefreshing, translateY, scale, peekOpacity, playEnterAnimation, resetGesture, recordScroll]);
+  }, [translateY, scale, peekOpacity, resetGesture, recordScroll, trackEvent, playEnterAnimation]);
 
-  const onSwipeCommit = useCallback(() => {
+  const handleRefreshRef = useRef(handleRefresh);
+  handleRefreshRef.current = handleRefresh;
+
+  const runResetGesture = useCallback(() => {
+    resetGestureRef.current();
+  }, []);
+
+  const runSwipeCommit = useCallback(() => {
     triggerHaptic('light');
-    handleRefresh();
-  }, [handleRefresh]);
+    handleRefreshRef.current();
+  }, []);
 
-  const pan = Gesture.Pan()
-    .activeOffsetY([-36, 36])
-    .failOffsetX([-28, 28])
-    .enabled(!refreshing)
-    .onUpdate((event) => {
-      if (isRefreshing.value) return;
+  useEffect(() => {
+    isLocked.value = refreshing;
+  }, [refreshing, isLocked]);
 
-      if (event.translationY < 0) {
-        const drag = event.translationY * 0.62;
-        translateY.value = drag;
-        scale.value = interpolate(drag, [0, -200], [1, 0.97], Extrapolation.CLAMP);
-        progress.value = interpolate(
-          drag,
-          [0, -SWIPE_THRESHOLD],
-          [0, 1],
-          Extrapolation.CLAMP,
-        );
-        peekOpacity.value = interpolate(
-          drag,
-          [0, -SWIPE_THRESHOLD * 1.5],
-          [0, 0.85],
-          Extrapolation.CLAMP,
-        );
-      }
-    })
-    .onEnd((event) => {
-      if (isRefreshing.value) return;
+  useEffect(() => {
+    translateY.value = 0;
+    scale.value = 1;
+    progress.value = 0;
+    peekOpacity.value = 0;
+    isLocked.value = false;
+  }, [board.id, translateY, scale, progress, peekOpacity, isLocked]);
 
-      const shouldRefresh =
-        event.translationY < -SWIPE_THRESHOLD ||
-        event.velocityY < -VELOCITY_THRESHOLD;
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .maxPointers(1)
+        .activeOffsetY([-24, 24])
+        .failOffsetX([-20, 20])
+        .onUpdate((event) => {
+          if (isLocked.value) return;
 
-      if (shouldRefresh) {
-        runOnJS(onSwipeCommit)();
-      } else {
-        runOnJS(resetGesture)();
-      }
-    });
+          if (event.translationY < 0) {
+            const drag = event.translationY * 0.62;
+            translateY.value = drag;
+            scale.value = interpolate(drag, [0, -200], [1, 0.97], Extrapolation.CLAMP);
+            progress.value = interpolate(
+              drag,
+              [0, -SWIPE_THRESHOLD],
+              [0, 1],
+              Extrapolation.CLAMP,
+            );
+            peekOpacity.value = interpolate(
+              drag,
+              [0, -SWIPE_THRESHOLD * 1.5],
+              [0, 0.85],
+              Extrapolation.CLAMP,
+            );
+          }
+        })
+        .onEnd((event) => {
+          if (isLocked.value) {
+            runOnJS(runResetGesture)();
+            return;
+          }
+
+          const shouldRefresh =
+            event.translationY < -SWIPE_THRESHOLD ||
+            event.velocityY < -VELOCITY_THRESHOLD;
+
+          if (shouldRefresh) {
+            runOnJS(runSwipeCommit)();
+          } else {
+            runOnJS(runResetGesture)();
+          }
+        }),
+    [isLocked, peekOpacity, progress, runResetGesture, runSwipeCommit, scale, translateY],
+  );
 
   const boardStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }, { scale: scale.value }],
@@ -230,14 +263,16 @@ export function SwipeRefreshFeed({
         />
       </Animated.View>
 
-      <GestureDetector gesture={pan}>
-        <Animated.View style={[{ flex: 1 }, boardStyle]}>
-          <MoodboardPage
-            board={board}
-            boardIndex={boardIndex}
-            height={SCREEN_HEIGHT}
-          />
-        </Animated.View>
+      <GestureDetector key={board.id} gesture={panGesture}>
+        <View style={{ flex: 1 }}>
+          <Animated.View style={[{ flex: 1 }, boardStyle]}>
+            <MoodboardPage
+              board={board}
+              boardIndex={boardIndex}
+              height={SCREEN_HEIGHT}
+            />
+          </Animated.View>
+        </View>
       </GestureDetector>
 
       <DiscoverTopBar

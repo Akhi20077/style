@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSaved } from '../contexts/SavedContext';
 import { flushPendingEvents } from '../lib/events';
-import { getOrCreateSessionId, rotateSessionId } from '../lib/session';
+import { getOrCreateSessionId } from '../lib/session';
 import {
   filterProductPool,
   hasActiveConstraints,
@@ -19,6 +19,15 @@ import { Moodboard, Product } from '../types/feed';
 import { FeedFilters, FilterFacets } from '../types/filters';
 
 const BOARD_SIZE = 8;
+const MIN_BOARD_SIZE = 8;
+
+function countEligible(pool: Product[], excludeIds: Set<string>): number {
+  return pool.filter((product) => !excludeIds.has(product.id)).length;
+}
+
+function requiredBoardSize(pool: Product[], excludeIds: Set<string>): number {
+  return Math.min(BOARD_SIZE, countEligible(pool, excludeIds));
+}
 
 function buildBoardFromPool(
   pool: Product[],
@@ -29,12 +38,29 @@ function buildBoardFromPool(
 ): Moodboard | null {
   const filtered = filterProductPool(pool, query, filters);
   const strict = hasActiveConstraints(query, filters);
-  const source = strict ? filtered : filtered.length >= 4 ? filtered : pool;
-  const sourceScores = new Map(
-    source.map((p) => [p.id, scores.get(p.id) ?? 0]),
-  );
-  const board = buildPersonalizedMoodboard(source, sourceScores, BOARD_SIZE, excludeIds);
-  return board.products.length ? board : null;
+  const required = requiredBoardSize(pool, excludeIds);
+
+  const trySource = (source: Product[]): Moodboard | null => {
+    if (!source.length) return null;
+    const sourceScores = new Map(source.map((p) => [p.id, scores.get(p.id) ?? 0]));
+    const board = buildPersonalizedMoodboard(source, sourceScores, BOARD_SIZE, excludeIds);
+    if (board.products.length >= required) return board;
+    if (board.products.length > 0 && required < MIN_BOARD_SIZE) return board;
+    return null;
+  };
+
+  if (strict) {
+    const strictBoard = trySource(filtered);
+    if (strictBoard) return strictBoard;
+    return null;
+  }
+
+  if (filtered.length >= MIN_BOARD_SIZE) {
+    const filteredBoard = trySource(filtered);
+    if (filteredBoard) return filteredBoard;
+  }
+
+  return trySource(pool);
 }
 
 export function useMoodboard() {
@@ -81,32 +107,18 @@ export function useMoodboard() {
     }
   }, []);
 
-  const loadProducts = useCallback(async (options?: { resetSession?: boolean }) => {
+  const loadProducts = useCallback(async () => {
     await flushPendingEvents();
 
-    const sessionId = options?.resetSession
-      ? await rotateSessionId()
-      : (sessionIdRef.current ?? (await getOrCreateSessionId()));
+    const sessionId = sessionIdRef.current ?? (await getOrCreateSessionId());
     sessionIdRef.current = sessionId;
 
-    let { products, scores } = await fetchPersonalizedProducts(
+    const { products, scores } = await fetchPersonalizedProducts(
       user?.id ?? null,
       sessionId,
       savedIdsRef.current,
       shownProductIdsRef.current,
-      { allowSavedFallback: true },
     );
-
-    if (!products.length && shownProductIdsRef.current.size > 0) {
-      shownProductIdsRef.current.clear();
-      ({ products, scores } = await fetchPersonalizedProducts(
-        user?.id ?? null,
-        sessionId,
-        savedIdsRef.current,
-        shownProductIdsRef.current,
-        { allowSavedFallback: true },
-      ));
-    }
 
     if (!products.length) {
       throw new Error(
@@ -124,22 +136,6 @@ export function useMoodboard() {
       filtersRef.current,
       shownProductIdsRef.current,
     );
-
-    if (!nextBoard && shownProductIdsRef.current.size > 0) {
-      shownProductIdsRef.current.clear();
-      const retryBoard = buildBoardFromPool(
-        products,
-        scores,
-        debouncedSearchQueryRef.current,
-        filtersRef.current,
-        shownProductIdsRef.current,
-      );
-      if (retryBoard) {
-        setBoard(retryBoard);
-        registerShownProducts(retryBoard.products);
-        return;
-      }
-    }
 
     if (!nextBoard) {
       throw new Error('Could not build a fresh board from available products.');
@@ -175,15 +171,7 @@ export function useMoodboard() {
 
     const minDelay = new Promise((resolve) => setTimeout(resolve, 420));
     const previousBoardIds = new Set(boardRef.current?.products.map((p) => p.id) ?? []);
-
-    const buildNextBoard = (excludeIds: Set<string>) =>
-      buildBoardFromPool(
-        productPoolRef.current,
-        productScoresRef.current,
-        debouncedSearchQueryRef.current,
-        filtersRef.current,
-        excludeIds,
-      );
+    const excludeIds = new Set([...shownProductIdsRef.current, ...previousBoardIds]);
 
     const boardsDiffer = (next: Moodboard | null) => {
       if (!next || !boardRef.current) return Boolean(next);
@@ -193,26 +181,22 @@ export function useMoodboard() {
     };
 
     try {
-      let nextBoard = buildNextBoard(
-        new Set([...shownProductIdsRef.current, ...previousBoardIds]),
+      let nextBoard = buildBoardFromPool(
+        productPoolRef.current,
+        productScoresRef.current,
+        debouncedSearchQueryRef.current,
+        filtersRef.current,
+        excludeIds,
       );
-
-      if (!nextBoard && shownProductIdsRef.current.size > 0) {
-        shownProductIdsRef.current.clear();
-        nextBoard = buildNextBoard(previousBoardIds);
-      }
 
       if (nextBoard && boardsDiffer(nextBoard)) {
         setBoard(nextBoard);
         registerShownProducts(nextBoard.products);
         await minDelay;
-        hasLoaded.current = true;
         return true;
       }
 
-      shownProductIdsRef.current.clear();
-      await Promise.all([loadProducts({ resetSession: true }), minDelay]);
-      hasLoaded.current = true;
+      await Promise.all([loadProducts(), minDelay]);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to refresh products');
@@ -236,7 +220,6 @@ export function useMoodboard() {
       setBoard(nextBoard);
       registerShownProducts(nextBoard.products);
     } else if (hasActiveConstraints(debouncedSearchQuery, filters)) {
-      shownProductIdsRef.current.clear();
       const retryBoard = buildBoardFromPool(
         productPoolRef.current,
         productScoresRef.current,

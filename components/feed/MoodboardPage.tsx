@@ -1,4 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
+import { useMemo } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Moodboard } from '../../types/feed';
@@ -6,7 +7,7 @@ import { BoardHeader } from './BoardHeader';
 import { CollageLayout } from './CollageLayout';
 
 const TOP_BAR_HEIGHT = 52;
-const BRAND_HEADER_HEIGHT = 28;
+const BRAND_HEADER_HEIGHT = 32;
 
 interface MoodboardPageProps {
   board: Moodboard;
@@ -17,6 +18,10 @@ interface MoodboardPageProps {
 export function MoodboardPage({ board, boardIndex, height }: MoodboardPageProps) {
   const insets = useSafeAreaInsets();
   const contentTop = insets.top + TOP_BAR_HEIGHT + BRAND_HEADER_HEIGHT;
+  const brands = useMemo(
+    () => [...new Set(board.products.map((product) => product.brand))],
+    [board.products],
+  );
 
   return (
     <View style={{ height }} className="bg-style-bg">
@@ -53,7 +58,7 @@ export function MoodboardPage({ board, boardIndex, height }: MoodboardPageProps)
         className="absolute left-0 right-0 z-20"
         style={{ top: insets.top + TOP_BAR_HEIGHT }}
       >
-        <BoardHeader title={board.title} />
+        <BoardHeader brands={brands} />
       </View>
     </View>
   );

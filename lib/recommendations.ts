@@ -1,11 +1,14 @@
 import { supabaseData, isSupabaseConfigured } from './supabaseData';
 import { supabase } from './supabase';
+import { assembleDiverseBoard } from './boardAssembly';
 import { mapRowToProduct, normalizeProductRow } from './products';
 import { Product, Moodboard } from '../types/feed';
 import { RankedProductRef } from '../types/recommendations';
-import { pickMoodboardProductsClustered } from './moodboardCluster';
 
 const DISCOVER_PRODUCT_LIMIT = 60;
+const MMR_POOL_SIZE = 80;
+const MAX_RPC_LIMIT = 150;
+const MIN_POOL_AFTER_SEEN = 24;
 const PRODUCT_SELECT =
   'id, title, price, compare_at_price, image_url, images, source_url, category, tags, variants, options, brands(name), created_at';
 
@@ -57,54 +60,6 @@ async function fetchProductsByIds(ids: string[]): Promise<Product[]> {
   return ids.map((id) => byId.get(id)).filter((p): p is Product => p != null);
 }
 
-/** Spread the ranked pool across brands before board assembly. */
-function interleaveProductsByBrand(
-  products: Product[],
-  scores: Map<string, number>,
-): Product[] {
-  if (products.length <= 1) return products;
-
-  const byBrand = new Map<string, Product[]>();
-  for (const product of products) {
-    const list = byBrand.get(product.brand) ?? [];
-    list.push(product);
-    byBrand.set(product.brand, list);
-  }
-
-  for (const list of byBrand.values()) {
-    list.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0));
-  }
-
-  const brands = [...byBrand.keys()].sort((a, b) => {
-    const topA = scores.get(byBrand.get(a)![0].id) ?? 0;
-    const topB = scores.get(byBrand.get(b)![0].id) ?? 0;
-    return topB - topA;
-  });
-
-  const interleaved: Product[] = [];
-  const seen = new Set<string>();
-  let depth = 0;
-
-  while (interleaved.length < products.length) {
-    let added = false;
-    for (const brand of brands) {
-      const product = byBrand.get(brand)?.[depth];
-      if (!product || seen.has(product.id)) continue;
-      interleaved.push(product);
-      seen.add(product.id);
-      added = true;
-    }
-    if (!added) break;
-    depth++;
-  }
-
-  for (const product of products) {
-    if (!seen.has(product.id)) interleaved.push(product);
-  }
-
-  return interleaved;
-}
-
 function excludeProductIds(
   ids: string[],
   scores: Map<string, number>,
@@ -139,14 +94,22 @@ function excludeSavedProducts(
   return { ids: filteredIds, scores: filteredScores };
 }
 
+function rpcLimitForSeenCount(seenCount: number): number {
+  return Math.min(
+    DISCOVER_PRODUCT_LIMIT + Math.max(seenCount, 0),
+    MAX_RPC_LIMIT,
+  );
+}
+
 async function fetchPersonalizedFeedRpc(
   userId: string | null,
   sessionId: string | null,
+  limit = DISCOVER_PRODUCT_LIMIT,
 ): Promise<RankedProductRef[]> {
   const { data, error } = await supabase.rpc('get_personalized_feed', {
     p_user_id: userId,
     p_session_id: sessionId,
-    p_limit: DISCOVER_PRODUCT_LIMIT,
+    p_limit: limit,
     p_board_size: 8,
   });
 
@@ -160,7 +123,6 @@ async function fetchPersonalizedFeedRpc(
 
 async function fetchCatalogFallback(
   seenIds: Set<string>,
-  includeSaved: boolean,
   savedIds: Set<string>,
 ): Promise<{ products: Product[]; scores: Map<string, number> }> {
   const { data, error } = await supabaseData
@@ -168,28 +130,18 @@ async function fetchCatalogFallback(
     .select(PRODUCT_SELECT)
     .eq('is_active', true)
     .order('created_at', { ascending: false })
-    .limit(120);
+    .limit(Math.min(200 + seenIds.size, 300));
 
   if (error) throw new Error(error.message);
 
-  let products = (data ?? [])
+  const products = (data ?? [])
     .filter(hasValidImageUrl)
-    .map((row) => mapRowToProduct(normalizeProductRow(row)));
-
-  if (!includeSaved && savedIds.size > 0) {
-    products = products.filter((product) => !savedIds.has(product.id));
-  }
-
-  if (seenIds.size > 0) {
-    const unseen = products.filter((product) => !seenIds.has(product.id));
-    if (unseen.length >= 8) {
-      products = unseen;
-    }
-  }
+    .map((row) => mapRowToProduct(normalizeProductRow(row)))
+    .filter((product) => !seenIds.has(product.id) && !savedIds.has(product.id));
 
   if (!products.length) {
     throw new Error(
-      'No discover products available. Import more catalog items or check your Supabase setup.',
+      'No new products available right now. Check back later or browse saved items.',
     );
   }
 
@@ -199,7 +151,7 @@ async function fetchCatalogFallback(
   });
 
   return {
-    products: interleaveProductsByBrand(products.slice(0, DISCOVER_PRODUCT_LIMIT), scores),
+    products: products.slice(0, DISCOVER_PRODUCT_LIMIT),
     scores,
   };
 }
@@ -209,7 +161,6 @@ export async function fetchPersonalizedProducts(
   sessionId: string | null,
   savedIdsOverride?: Set<string>,
   seenProductIds?: Set<string>,
-  options?: { allowSavedFallback?: boolean },
 ): Promise<{ products: Product[]; scores: Map<string, number> }> {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured. Check your .env file.');
@@ -217,13 +168,13 @@ export async function fetchPersonalizedProducts(
 
   const savedIds = savedIdsOverride ?? (await fetchSavedProductIds(userId));
   const seenIds = seenProductIds ?? new Set<string>();
-  const allowSavedFallback = options?.allowSavedFallback ?? true;
 
   let ranked: RankedProductRef[] = [];
+  const rpcLimit = rpcLimitForSeenCount(seenIds.size);
   try {
-    ranked = await fetchPersonalizedFeedRpc(userId, sessionId);
+    ranked = await fetchPersonalizedFeedRpc(userId, sessionId, rpcLimit);
   } catch {
-    return fetchCatalogFallback(seenIds, allowSavedFallback, savedIds);
+    return fetchCatalogFallback(seenIds, savedIds);
   }
   let orderedIds = ranked.map((r) => r.product_id);
   let scores = new Map<string, number>();
@@ -232,29 +183,33 @@ export async function fetchPersonalizedProducts(
   ({ ids: orderedIds, scores } = excludeSavedProducts(orderedIds, scores, savedIds));
   ({ ids: orderedIds, scores } = excludeProductIds(orderedIds, scores, seenIds));
 
-  if (!orderedIds.length && seenIds.size > 0) {
-    orderedIds = ranked.map((r) => r.product_id);
-    scores = new Map<string, number>();
-    for (const r of ranked) scores.set(r.product_id, r.score);
-    ({ ids: orderedIds, scores } = excludeSavedProducts(orderedIds, scores, savedIds));
+  if (orderedIds.length < MIN_POOL_AFTER_SEEN) {
+    return fetchCatalogFallback(seenIds, savedIds);
   }
 
   if (!orderedIds.length) {
-    return fetchCatalogFallback(seenIds, allowSavedFallback, savedIds);
+    return fetchCatalogFallback(seenIds, savedIds);
   }
 
-  let products = interleaveProductsByBrand(
-    (await fetchProductsByIds(orderedIds.slice(0, DISCOVER_PRODUCT_LIMIT))).filter(
-      (product) => !savedIds.has(product.id),
-    ),
-    scores,
+  const products = (await fetchProductsByIds(orderedIds.slice(0, MMR_POOL_SIZE))).filter(
+    (product) => !savedIds.has(product.id) && !seenIds.has(product.id),
   );
 
   if (!products.length) {
-    return fetchCatalogFallback(seenIds, allowSavedFallback, savedIds);
+    return fetchCatalogFallback(seenIds, savedIds);
   }
 
-  return { products, scores };
+  products.sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0));
+
+  const finalScores = new Map<string, number>();
+  products.forEach((product) => {
+    finalScores.set(product.id, scores.get(product.id) ?? 0);
+  });
+
+  return {
+    products: products.slice(0, DISCOVER_PRODUCT_LIMIT),
+    scores: finalScores,
+  };
 }
 
 export function buildPersonalizedMoodboard(
@@ -263,7 +218,10 @@ export function buildPersonalizedMoodboard(
   count = 8,
   excludeIds: Set<string> = new Set(),
 ): Moodboard {
-  const picked = pickMoodboardProductsClustered(products, scores, count, excludeIds);
+  const picked = assembleDiverseBoard(products, scores, {
+    count,
+    excludeIds,
+  });
   const brands = [...new Set(picked.map((p) => p.brand))];
   const brandLabel =
     brands.length >= 4
