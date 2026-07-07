@@ -34,15 +34,6 @@ interface OnboardingContextType {
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
 
-function triggerSaveHaptic() {
-  if (Platform.OS === 'web') return;
-  try {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-  } catch {
-    // Haptics unavailable on some simulators
-  }
-}
-
 function triggerSuccessHaptic() {
   if (Platform.OS === 'web') return;
   try {
@@ -61,7 +52,6 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [phase, setPhase] = useState<OnboardingPhase>('welcome');
   const [hasScrolled, setHasScrolled] = useState(false);
-  const prevSavedCountRef = useRef(savedCount);
   const completingRef = useRef(false);
 
   useEffect(() => {
@@ -121,18 +111,6 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       cancelled = true;
     };
   }, [user?.id, savedLoading, savedCount]);
-
-  useEffect(() => {
-    if (!needsOnboarding || phase === 'welcome' || phase === 'celebration' || phase === 'done') {
-      prevSavedCountRef.current = savedCount;
-      return;
-    }
-
-    if (savedCount > prevSavedCountRef.current) {
-      triggerSaveHaptic();
-    }
-    prevSavedCountRef.current = savedCount;
-  }, [savedCount, needsOnboarding, phase]);
 
   useEffect(() => {
     if (!needsOnboarding || phase !== 'active' || completingRef.current) return;

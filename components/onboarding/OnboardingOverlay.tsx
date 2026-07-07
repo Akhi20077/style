@@ -41,7 +41,7 @@ export function OnboardingOverlay() {
       savedCount={savedCount}
       requiredSaves={requiredSaves}
       hasScrolled={hasScrolled}
-      bottomInset={insets.bottom}
+      topInset={insets.top}
     />
   );
 }
@@ -80,12 +80,12 @@ function ActiveGuide({
   savedCount,
   requiredSaves,
   hasScrolled,
-  bottomInset,
+  topInset,
 }: {
   savedCount: number;
   requiredSaves: number;
   hasScrolled: boolean;
-  bottomInset: number;
+  topInset: number;
 }) {
   const showSaveHint = savedCount < 1;
   const showScrollHint = savedCount >= 1 && !hasScrolled;
@@ -94,21 +94,32 @@ function ActiveGuide({
   return (
     <View className="absolute inset-0 z-[200]" pointerEvents="box-none">
       <View
-        className="absolute left-4 right-4"
-        style={{ top: 120 }}
+        className="absolute left-4 right-4 rounded-2xl border border-style-border bg-style-surface/95 px-4 py-3"
+        style={{ top: topInset + 58 }}
         pointerEvents="none"
       >
-        <View className="self-center rounded-full border border-style-border bg-style-surface/95 px-4 py-2">
-          <Text className="text-sm font-semibold text-style-text">
-            {savedCount} of {requiredSaves} saved
+        <View className="mb-2 flex-row items-center justify-between">
+          <Text className="text-xs font-semibold uppercase tracking-wider text-style-muted">
+            Save {requiredSaves} to personalize
           </Text>
+          <Text className="text-xs font-semibold text-style-periwinkle">
+            {savedCount}/{requiredSaves}
+          </Text>
+        </View>
+        <View className="h-1.5 overflow-hidden rounded-full bg-style-border">
+          <LinearGradient
+            colors={['#7678ED', '#F7B801']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={{ width: `${progress * 100}%`, height: '100%' }}
+          />
         </View>
       </View>
 
       {showSaveHint ? (
         <View
           className="absolute left-6 right-6 items-center"
-          style={{ top: '38%' }}
+          style={{ top: '42%' }}
           pointerEvents="none"
         >
           <TapHint />
@@ -118,44 +129,17 @@ function ActiveGuide({
         </View>
       ) : null}
 
-      <View
-        className="absolute left-4 right-4"
-        style={{ bottom: bottomInset + 88 }}
-        pointerEvents="none"
-      >
-        {showScrollHint ? (
-          <View className="mb-3 items-center">
-            <SwipeHintPulse />
-            <Text className="mt-2 text-center text-sm font-medium text-style-muted">
-              Swipe up for a fresh board
-            </Text>
-          </View>
-        ) : null}
-
-        <View className="overflow-hidden rounded-2xl border border-style-border bg-style-surface/95 p-4">
-          <View className="mb-2 flex-row items-center justify-between">
-            <Text className="text-xs font-semibold uppercase tracking-wider text-style-muted">
-              Building your taste
-            </Text>
-            <Text className="text-xs font-semibold text-style-periwinkle">
-              {savedCount}/{requiredSaves}
-            </Text>
-          </View>
-          <View className="h-1.5 overflow-hidden rounded-full bg-style-border">
-            <LinearGradient
-              colors={['#7678ED', '#F7B801']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={{ width: `${progress * 100}%`, height: '100%' }}
-            />
-          </View>
-          <Text className="mt-2 text-xs text-style-muted">
-            {savedCount < requiredSaves
-              ? `Save ${requiredSaves - savedCount} more to unlock your personalized feed`
-              : 'Almost there...'}
+      {showScrollHint ? (
+        <View
+          className="absolute bottom-32 left-0 right-0 items-center"
+          pointerEvents="none"
+        >
+          <SwipeHintPulse />
+          <Text className="mt-2 text-center text-sm font-medium text-style-muted">
+            Swipe up for a fresh board
           </Text>
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }
