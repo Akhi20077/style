@@ -1,11 +1,13 @@
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useMoodboard } from '../../hooks/useMoodboard';
+import { DiscoverTopBar } from './DiscoverTopBar';
 import { SwipeRefreshFeed } from './SwipeRefreshFeed';
 
 export function VerticalFeed() {
   const {
     board,
     loading,
+    searchLoading,
     refreshing,
     error,
     searchQuery,
@@ -13,15 +15,28 @@ export function VerticalFeed() {
     filters,
     setFilters,
     filterFacets,
-    searchResults,
-    searchLoading,
-    searchError,
+    isSearchMode,
     reload,
     refresh,
   } = useMoodboard();
 
+  const hasSearchQuery = searchQuery.trim().length > 0;
+  const showFeed = Boolean(board);
+  const showFeedError = !loading && Boolean(error) && !board && !hasSearchQuery;
+
   return (
     <View className="flex-1 bg-style-bg">
+      {hasSearchQuery && !board && (
+        <DiscoverTopBar
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          filters={filters}
+          onFiltersChange={setFilters}
+          filterFacets={filterFacets}
+          searchLoading={searchLoading}
+        />
+      )}
+
       {loading && !board && (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#7678ED" />
@@ -31,7 +46,7 @@ export function VerticalFeed() {
         </View>
       )}
 
-      {!loading && error && !board && (
+      {showFeedError && (
         <View className="flex-1 items-center justify-center px-8">
           <Text className="text-center text-base text-style-text">{error}</Text>
           <Pressable
@@ -43,9 +58,9 @@ export function VerticalFeed() {
         </View>
       )}
 
-      {board && (
+      {showFeed && (
         <SwipeRefreshFeed
-          board={board}
+          board={board!}
           boardIndex={0}
           onRefresh={refresh}
           refreshing={refreshing}
@@ -54,9 +69,8 @@ export function VerticalFeed() {
           filters={filters}
           onFiltersChange={setFilters}
           filterFacets={filterFacets}
-          searchResults={searchResults}
           searchLoading={searchLoading}
-          searchError={searchError}
+          isSearchMode={isSearchMode}
         />
       )}
     </View>

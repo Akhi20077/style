@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Dimensions, Platform, View } from 'react-native';
+import { Dimensions, Platform, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
@@ -13,7 +13,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { Moodboard, Product } from '../../types/feed';
+import { Moodboard } from '../../types/feed';
 import { FeedFilters, FilterFacets } from '../../types/filters';
 import { DiscoverTopBar } from './DiscoverTopBar';
 import { MoodboardPage } from './MoodboardPage';
@@ -35,9 +35,8 @@ interface SwipeRefreshFeedProps {
   filters: FeedFilters;
   onFiltersChange: (filters: FeedFilters) => void;
   filterFacets: FilterFacets;
-  searchResults?: Product[];
   searchLoading?: boolean;
-  searchError?: string | null;
+  isSearchMode?: boolean;
 }
 
 function triggerHaptic(style: 'light' | 'medium' | 'success') {
@@ -69,9 +68,8 @@ export function SwipeRefreshFeed({
   filters,
   onFiltersChange,
   filterFacets,
-  searchResults = [],
   searchLoading = false,
-  searchError = null,
+  isSearchMode = false,
 }: SwipeRefreshFeedProps) {
   const { isOnboarding, recordScroll } = useOnboarding();
   const { trackEvent } = useEvents();
@@ -287,9 +285,7 @@ export function SwipeRefreshFeed({
         filters={filters}
         onFiltersChange={onFiltersChange}
         filterFacets={filterFacets}
-        searchResults={searchResults}
         searchLoading={searchLoading}
-        searchError={searchError}
         onboardingLocked={isOnboarding}
       />
 
@@ -315,7 +311,15 @@ export function SwipeRefreshFeed({
         style={hintStyle}
         pointerEvents="none"
       >
-        <SwipeHint progress={progress} refreshing={refreshing} />
+        {isSearchMode ? (
+          <View className="rounded-full border border-style-periwinkle/25 bg-style-surface/90 px-4 py-2">
+            <Text className="text-[11px] font-medium text-style-muted">
+              Tap to save · Double-tap to shop
+            </Text>
+          </View>
+        ) : (
+          <SwipeHint progress={progress} refreshing={refreshing} />
+        )}
       </Animated.View>
     </View>
   );

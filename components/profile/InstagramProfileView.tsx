@@ -46,7 +46,7 @@ export function InstagramProfileView({
   const { profile, stats, savedItems, fitPosts, collections, isFollowingUser, loading, refreshing, error, refresh } =
     useProfileData(userId, isOwnProfile);
 
-  const [activeTab, setActiveTab] = useState<ProfileTab>('posts');
+  const [activeTab, setActiveTab] = useState<ProfileTab>('items');
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [collectionProduct, setCollectionProduct] = useState<Product | null>(null);

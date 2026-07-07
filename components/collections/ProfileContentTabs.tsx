@@ -12,20 +12,6 @@ export function ProfileContentTabs({ activeTab, onTabChange }: ProfileContentTab
   return (
     <View style={styles.container}>
       <Pressable
-        onPress={() => onTabChange('posts')}
-        style={[styles.tab, activeTab === 'posts' && styles.tabActive]}
-      >
-        <Ionicons
-          name={activeTab === 'posts' ? 'grid' : 'grid-outline'}
-          size={18}
-          color={activeTab === 'posts' ? '#F5F5F5' : '#6B6B6B'}
-        />
-        <Text style={[styles.tabText, activeTab === 'posts' && styles.tabTextActive]}>
-          Posts
-        </Text>
-      </Pressable>
-
-      <Pressable
         onPress={() => onTabChange('items')}
         style={[styles.tab, activeTab === 'items' && styles.tabActive]}
       >
@@ -36,6 +22,20 @@ export function ProfileContentTabs({ activeTab, onTabChange }: ProfileContentTab
         />
         <Text style={[styles.tabText, activeTab === 'items' && styles.tabTextActive]}>
           Saved
+        </Text>
+      </Pressable>
+
+      <Pressable
+        onPress={() => onTabChange('posts')}
+        style={[styles.tab, activeTab === 'posts' && styles.tabActive]}
+      >
+        <Ionicons
+          name={activeTab === 'posts' ? 'grid' : 'grid-outline'}
+          size={18}
+          color={activeTab === 'posts' ? '#F5F5F5' : '#6B6B6B'}
+        />
+        <Text style={[styles.tabText, activeTab === 'posts' && styles.tabTextActive]}>
+          Posts
         </Text>
       </Pressable>
 

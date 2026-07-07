@@ -21,6 +21,31 @@ import { FeedFilters, FilterFacets } from '../types/filters';
 
 const BOARD_SIZE = 8;
 const MIN_BOARD_SIZE = 8;
+const SEARCH_DEBOUNCE_MS = 650;
+const MIN_SEARCH_LENGTH = 3;
+
+function buildSearchBoard(pool: Product[], scores: Map<string, number>): Moodboard | null {
+  if (!pool.length) return null;
+
+  const picked = [...pool]
+    .sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0))
+    .slice(0, BOARD_SIZE);
+
+  if (!picked.length) return null;
+
+  const brands = [...new Set(picked.map((p) => p.brand))];
+  const brandLabel =
+    brands.length >= 3
+      ? `${brands.slice(0, 2).join(' · ')} +${brands.length - 2}`
+      : brands.join(' · ') || 'Search';
+
+  return {
+    id: `board-search-${Date.now()}`,
+    title: brandLabel,
+    subtitle: '',
+    products: picked,
+  };
+}
 
 function countEligible(pool: Product[], excludeIds: Set<string>): number {
   return pool.filter((product) => !excludeIds.has(product.id)).length;
@@ -88,6 +113,11 @@ export function useMoodboard() {
   const productScoresRef = useRef(productScores);
   const boardRef = useRef(board);
   const sessionIdRef = useRef<string | null>(null);
+  const feedSnapshotRef = useRef<{
+    pool: Product[];
+    scores: Map<string, number>;
+    board: Moodboard;
+  } | null>(null);
   debouncedSearchQueryRef.current = debouncedSearchQuery;
   filtersRef.current = filters;
   productPoolRef.current = productPool;
@@ -97,12 +127,13 @@ export function useMoodboard() {
   useEffect(() => {
     const timeout = setTimeout(() => {
       setDebouncedSearchQuery(searchQuery);
-    }, 300);
+    }, SEARCH_DEBOUNCE_MS);
 
     return () => clearTimeout(timeout);
   }, [searchQuery]);
 
-  const isSearchMode = debouncedSearchQuery.trim().length > 0;
+  const trimmedSearch = debouncedSearchQuery.trim();
+  const isSearchMode = trimmedSearch.length >= MIN_SEARCH_LENGTH;
   const {
     results: searchResults,
     scores: searchScores,
@@ -218,18 +249,9 @@ export function useMoodboard() {
 
   useEffect(() => {
     if (!isSearchMode) return;
-
     if (searchLoading) return;
 
-    if (searchError) {
-      setBoard(null);
-      setError(searchError);
-      return;
-    }
-
-    if (!searchResults.length) {
-      setBoard(null);
-      setError(`No products found for "${debouncedSearchQuery.trim()}".`);
+    if (searchError || !searchResults.length) {
       return;
     }
 
@@ -237,20 +259,10 @@ export function useMoodboard() {
     setProductPool(searchResults);
     setProductScores(searchScores);
 
-    const nextBoard = buildBoardFromPool(
-      searchResults,
-      searchScores,
-      '',
-      filters,
-      new Set<string>(),
-    );
-
+    const nextBoard = buildSearchBoard(searchResults, searchScores);
     if (nextBoard) {
       setBoard(nextBoard);
       registerShownProducts(nextBoard.products);
-    } else {
-      setBoard(null);
-      setError(`No products found for "${debouncedSearchQuery.trim()}".`);
     }
   }, [
     isSearchMode,
@@ -258,8 +270,6 @@ export function useMoodboard() {
     searchResults,
     searchScores,
     searchError,
-    debouncedSearchQuery,
-    filters,
     registerShownProducts,
   ]);
 
@@ -293,10 +303,28 @@ export function useMoodboard() {
 
   const wasSearchModeRef = useRef(false);
   useEffect(() => {
-    if (wasSearchModeRef.current && !isSearchMode && hasLoaded.current) {
-      setError(null);
-      load();
+    const wasSearchMode = wasSearchModeRef.current;
+
+    if (isSearchMode && !wasSearchMode && boardRef.current && productPoolRef.current.length) {
+      feedSnapshotRef.current = {
+        pool: productPoolRef.current,
+        scores: new Map(productScoresRef.current),
+        board: boardRef.current,
+      };
     }
+
+    if (wasSearchMode && !isSearchMode) {
+      setError(null);
+      const snapshot = feedSnapshotRef.current;
+      if (snapshot) {
+        setProductPool(snapshot.pool);
+        setProductScores(snapshot.scores);
+        setBoard(snapshot.board);
+      } else if (hasLoaded.current) {
+        load();
+      }
+    }
+
     wasSearchModeRef.current = isSearchMode;
   }, [isSearchMode, load]);
 
@@ -338,7 +366,8 @@ export function useMoodboard() {
 
   return {
     board,
-    loading: loading || (isSearchMode && searchLoading),
+    loading: loading && !board,
+    searchLoading: isSearchMode && searchLoading,
     refreshing,
     error,
     searchQuery,
@@ -347,8 +376,8 @@ export function useMoodboard() {
     setFilters,
     filterFacets,
     searchResults,
-    searchLoading,
     searchError,
+    isSearchMode,
     reload: load,
     refresh,
   };

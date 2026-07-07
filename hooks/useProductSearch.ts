@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { searchProducts } from '../lib/productSearch';
 import { Product } from '../types/feed';
 
+const MIN_QUERY_LENGTH = 3;
+
 export function useProductSearch(query: string, enabled = true) {
   const [results, setResults] = useState<Product[]>([]);
   const [scores, setScores] = useState<Map<string, number>>(new Map());
@@ -10,7 +12,7 @@ export function useProductSearch(query: string, enabled = true) {
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (!enabled || !trimmed) {
+    if (!enabled || trimmed.length < MIN_QUERY_LENGTH) {
       setResults([]);
       setScores(new Map());
       setError(null);
@@ -18,11 +20,12 @@ export function useProductSearch(query: string, enabled = true) {
       return;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    searchProducts(trimmed, 40)
+    searchProducts(trimmed, 40, controller.signal)
       .then((result) => {
         if (cancelled) return;
         setResults(result.products);
@@ -30,7 +33,7 @@ export function useProductSearch(query: string, enabled = true) {
         setError(null);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         setResults([]);
         setScores(new Map());
         setError(err instanceof Error ? err.message : 'Search failed');
@@ -41,6 +44,7 @@ export function useProductSearch(query: string, enabled = true) {
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [query, enabled]);
 

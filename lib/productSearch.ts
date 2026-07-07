@@ -47,7 +47,7 @@ function flattenEmbedding(payload: unknown): number[] | null {
   return null;
 }
 
-async function embedViaHfEndpoint(text: string): Promise<number[]> {
+async function embedViaHfEndpoint(text: string, signal?: AbortSignal): Promise<number[]> {
   let response: Response;
   try {
     response = await fetch(HF_INFERENCE_ENDPOINT, {
@@ -57,6 +57,7 @@ async function embedViaHfEndpoint(text: string): Promise<number[]> {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ inputs: text }),
+      signal,
     });
   } catch {
     throw new Error('Could not reach AI search. Check your internet connection.');
@@ -105,13 +106,13 @@ async function embedViaSupabaseFunction(text: string): Promise<number[]> {
   return embedding;
 }
 
-async function embedQuery(text: string): Promise<number[]> {
+async function embedQuery(text: string, signal?: AbortSignal): Promise<number[]> {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured.');
   }
 
   if (HF_INFERENCE_ENDPOINT && HF_API_KEY) {
-    return embedViaHfEndpoint(text);
+    return embedViaHfEndpoint(text, signal);
   }
 
   return embedViaSupabaseFunction(text);
@@ -140,13 +141,14 @@ async function fetchProductsByIds(ids: string[]): Promise<Product[]> {
 export async function searchProducts(
   query: string,
   limit = 40,
+  signal?: AbortSignal,
 ): Promise<ProductSearchResult> {
   const trimmed = query.trim();
   if (!trimmed || !isSupabaseConfigured) {
     return { products: [], scores: new Map() };
   }
 
-  const embedding = await embedQuery(trimmed);
+  const embedding = await embedQuery(trimmed, signal);
 
   const { data: rows, error: rpcError } = await supabase.rpc('search_products_by_embedding', {
     p_embedding: `[${embedding.join(',')}]`,
