@@ -107,10 +107,12 @@ export function filterProducts(products: Product[], query: string): Product[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return products;
 
-  return products.filter(
-    (product) =>
-      product.title.toLowerCase().includes(normalized) ||
-      product.brand.toLowerCase().includes(normalized) ||
-      product.tags.some((tag) => tag.toLowerCase().includes(normalized)),
-  );
+  const tokens = normalized.split(/\s+/).filter((token) => token.length > 0);
+  if (!tokens.length) return products;
+
+  return products.filter((product) => {
+    const haystack = [product.title, product.brand, ...product.tags].join(' ').toLowerCase();
+
+    return tokens.every((token) => haystack.includes(token));
+  });
 }

@@ -13,7 +13,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { Moodboard } from '../../types/feed';
+import { Moodboard, Product } from '../../types/feed';
 import { FeedFilters, FilterFacets } from '../../types/filters';
 import { DiscoverTopBar } from './DiscoverTopBar';
 import { MoodboardPage } from './MoodboardPage';
@@ -35,6 +35,9 @@ interface SwipeRefreshFeedProps {
   filters: FeedFilters;
   onFiltersChange: (filters: FeedFilters) => void;
   filterFacets: FilterFacets;
+  searchResults?: Product[];
+  searchLoading?: boolean;
+  searchError?: string | null;
 }
 
 function triggerHaptic(style: 'light' | 'medium' | 'success') {
@@ -66,6 +69,9 @@ export function SwipeRefreshFeed({
   filters,
   onFiltersChange,
   filterFacets,
+  searchResults = [],
+  searchLoading = false,
+  searchError = null,
 }: SwipeRefreshFeedProps) {
   const { isOnboarding, recordScroll } = useOnboarding();
   const { trackEvent } = useEvents();
@@ -281,6 +287,9 @@ export function SwipeRefreshFeed({
         filters={filters}
         onFiltersChange={onFiltersChange}
         filterFacets={filterFacets}
+        searchResults={searchResults}
+        searchLoading={searchLoading}
+        searchError={searchError}
         onboardingLocked={isOnboarding}
       />
 

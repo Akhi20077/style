@@ -1,0 +1,2 @@
+[functions.embed-search]
+verify_jwt = false

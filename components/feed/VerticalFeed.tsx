@@ -13,6 +13,9 @@ export function VerticalFeed() {
     filters,
     setFilters,
     filterFacets,
+    searchResults,
+    searchLoading,
+    searchError,
     reload,
     refresh,
   } = useMoodboard();
@@ -22,7 +25,9 @@ export function VerticalFeed() {
       {loading && !board && (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color="#7678ED" />
-          <Text className="mt-4 text-sm text-style-muted">Curating your board...</Text>
+          <Text className="mt-4 text-sm text-style-muted">
+            {searchQuery.trim() ? 'Searching...' : 'Curating your board...'}
+          </Text>
         </View>
       )}
 
@@ -49,6 +54,9 @@ export function VerticalFeed() {
           filters={filters}
           onFiltersChange={setFilters}
           filterFacets={filterFacets}
+          searchResults={searchResults}
+          searchLoading={searchLoading}
+          searchError={searchError}
         />
       )}
     </View>

@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -12,13 +11,13 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '../../contexts/AuthContext';
-import { useUserSearch } from '../../hooks/useUserSearch';
-import { countActiveFilters, searchFacetMatches } from '../../lib/filters';
+import { countActiveFilters } from '../../lib/filters';
+import { Product } from '../../types/feed';
 import { ProfileAvatarButton } from '../layout/ProfileAvatarButton';
-import { UserSearchRow } from '../search/UserSearchRow';
+import { ProductPrice } from '../product/ProductPrice';
 import { FeedFiltersSheet } from './FeedFiltersSheet';
 import { FeedFilters, FilterFacets } from '../../types/filters';
+import { Image } from 'expo-image';
 
 const SEARCH_BAR_HEIGHT = 40;
 const MAX_PANEL_HEIGHT = Dimensions.get('window').height * 0.5;
@@ -29,6 +28,9 @@ interface DiscoverTopBarProps {
   filters: FeedFilters;
   onFiltersChange: (filters: FeedFilters) => void;
   filterFacets: FilterFacets;
+  searchResults?: Product[];
+  searchLoading?: boolean;
+  searchError?: string | null;
   onboardingLocked?: boolean;
 }
 
@@ -38,37 +40,20 @@ export function DiscoverTopBar({
   filters,
   onFiltersChange,
   filterFacets,
+  searchResults = [],
+  searchLoading = false,
+  searchError = null,
   onboardingLocked = false,
 }: DiscoverTopBarProps) {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const { user } = useAuth();
   const blurTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const activeFilterCount = countActiveFilters(filters);
-
-  const { results: peopleResults, followingIds, loading: peopleLoading, followLoadingId, toggleFollow } =
-    useUserSearch(searchQuery, user?.id);
 
   const trimmed = searchQuery.trim();
   const showSearchPanel = trimmed.length > 0;
   const barTop = insets.top + 6;
   const panelTop = barTop + SEARCH_BAR_HEIGHT + 8;
-
-  const brandMatches = useMemo(
-    () => searchFacetMatches(filterFacets.brands, trimmed, filters.brands),
-    [filterFacets.brands, trimmed, filters.brands],
-  );
-
-  const tagMatches = useMemo(
-    () => searchFacetMatches(filterFacets.tags, trimmed, filters.tags),
-    [filterFacets.tags, trimmed, filters.tags],
-  );
-
-  const hasCatalogResults = brandMatches.length > 0 || tagMatches.length > 0;
-  const hasPeopleResults = peopleResults.length > 0;
-  const showEmptyState =
-    showSearchPanel && !peopleLoading && !hasCatalogResults && !hasPeopleResults;
 
   const handleFocus = () => {
     if (blurTimeout.current) {
@@ -87,20 +72,6 @@ export function DiscoverTopBar({
     onSearchChange('');
   };
 
-  const selectBrand = (brand: string) => {
-    if (!filters.brands.includes(brand)) {
-      onFiltersChange({ ...filters, brands: [...filters.brands, brand] });
-    }
-    dismissSearch();
-  };
-
-  const selectTag = (tag: string) => {
-    if (!filters.tags.includes(tag)) {
-      onFiltersChange({ ...filters, tags: [...filters.tags, tag] });
-    }
-    dismissSearch();
-  };
-
   return (
     <View style={styles.root} pointerEvents="box-none">
       {showSearchPanel ? (
@@ -114,66 +85,33 @@ export function DiscoverTopBar({
             showsVerticalScrollIndicator={false}
             bounces={false}
           >
-            {brandMatches.length > 0 ? (
-              <SearchSection title="Brands">
-                {brandMatches.map((brand) => (
-                  <SearchResultRow
-                    key={`brand-${brand}`}
-                    icon="shirt-outline"
-                    label={brand}
-                    hint="Filter by brand"
-                    onPress={() => selectBrand(brand)}
-                  />
-                ))}
-              </SearchSection>
+            {searchLoading ? (
+              <View style={styles.loadingState}>
+                <ActivityIndicator color="#7678ED" />
+                <Text style={styles.searchHint}>Finding matches...</Text>
+              </View>
             ) : null}
 
-            {tagMatches.length > 0 ? (
-              <SearchSection title="Styles & tags">
-                {tagMatches.map((tag) => (
-                  <SearchResultRow
-                    key={`tag-${tag}`}
-                    icon="pricetag-outline"
-                    label={tag}
-                    hint="Filter by style"
-                    onPress={() => selectTag(tag)}
-                  />
-                ))}
-              </SearchSection>
+            {searchError ? (
+              <Text style={styles.errorState}>{searchError}</Text>
             ) : null}
 
-            <SearchSection title="People">
-              {peopleLoading ? (
-                <View style={styles.loadingState}>
-                  <ActivityIndicator color="#7678ED" />
-                </View>
-              ) : null}
+            {!searchLoading && !searchError && searchResults.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionLabel}>AI matches</Text>
+                {searchResults.slice(0, 8).map((product) => (
+                  <ProductSearchRow
+                    key={product.id}
+                    product={product}
+                    onPress={dismissSearch}
+                  />
+                ))}
+              </View>
+            ) : null}
 
-              {!peopleLoading && hasPeopleResults
-                ? peopleResults.map((profile) => (
-                    <UserSearchRow
-                      key={profile.id}
-                      profile={profile}
-                      isFollowing={followingIds.has(profile.id)}
-                      loading={followLoadingId === profile.id}
-                      onPress={() => {
-                        dismissSearch();
-                        router.push(`/user/${profile.id}`);
-                      }}
-                      onFollowPress={() => toggleFollow(profile.id)}
-                    />
-                  ))
-                : null}
-
-              {!peopleLoading && !hasPeopleResults ? (
-                <Text style={styles.emptyText}>No people found for "{trimmed}"</Text>
-              ) : null}
-            </SearchSection>
-
-            {showEmptyState ? (
+            {!searchLoading && !searchError && searchResults.length === 0 ? (
               <Text style={styles.emptyState}>
-                No brands or styles match "{trimmed}". The board below still filters by your
-                search text.
+                No visual matches for "{trimmed}". Try a different description.
               </Text>
             ) : null}
           </ScrollView>
@@ -200,13 +138,13 @@ export function DiscoverTopBar({
         </Pressable>
 
         <View style={[styles.searchBar, onboardingLocked && styles.locked]}>
-          <Ionicons name="search" size={16} color="#6B6B6B" />
+          <Ionicons name="sparkles" size={16} color="#7678ED" />
           <TextInput
             value={searchQuery}
             onChangeText={onSearchChange}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            placeholder={onboardingLocked ? 'Finish onboarding first' : 'Search brands, styles, people...'}
+            placeholder={onboardingLocked ? 'Finish onboarding first' : 'Search blue hoodie...'}
             placeholderTextColor="#6B6B6B"
             style={styles.searchInput}
             autoCapitalize="none"
@@ -240,44 +178,29 @@ export function DiscoverTopBar({
   );
 }
 
-function SearchSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionLabel}>{title}</Text>
-      {children}
-    </View>
-  );
-}
-
-function SearchResultRow({
-  icon,
-  label,
-  hint,
+function ProductSearchRow({
+  product,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  hint: string;
+  product: Product;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} style={styles.resultRow}>
-      <View style={styles.resultIcon}>
-        <Ionicons name={icon} size={16} color="#7678ED" />
-      </View>
+      <Image
+        source={{ uri: product.imageUrl }}
+        style={styles.productThumb}
+        contentFit="cover"
+      />
       <View style={styles.resultCopy}>
         <Text style={styles.resultLabel} numberOfLines={1}>
-          {label}
+          {product.title}
         </Text>
-        <Text style={styles.resultHint}>{hint}</Text>
+        <Text style={styles.resultHint} numberOfLines={1}>
+          {product.brand}
+        </Text>
       </View>
-      <Ionicons name="add-circle-outline" size={18} color="#7678ED" />
+      <ProductPrice price={product.price} compareAtPrice={product.compareAtPrice} variant="inline" />
     </Pressable>
   );
 }
@@ -325,14 +248,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#1E1E1E',
   },
-  resultIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: 'rgba(118,120,237,0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   resultCopy: {
     flex: 1,
     gap: 2,
@@ -349,12 +264,17 @@ const styles = StyleSheet.create({
   loadingState: {
     alignItems: 'center',
     paddingVertical: 16,
+    gap: 8,
   },
-  emptyText: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    fontSize: 14,
+  searchHint: {
+    fontSize: 13,
     color: '#6B6B6B',
+  },
+  productThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#1E1E1E',
   },
   emptyState: {
     paddingHorizontal: 16,
@@ -362,6 +282,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: '#6B6B6B',
+  },
+  errorState: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#F18701',
   },
   barRow: {
     position: 'absolute',

@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSaved } from '../contexts/SavedContext';
+import { useProductSearch } from './useProductSearch';
 import { flushPendingEvents } from '../lib/events';
 import { getOrCreateSessionId } from '../lib/session';
 import {
@@ -100,6 +101,14 @@ export function useMoodboard() {
 
     return () => clearTimeout(timeout);
   }, [searchQuery]);
+
+  const isSearchMode = debouncedSearchQuery.trim().length > 0;
+  const {
+    results: searchResults,
+    scores: searchScores,
+    loading: searchLoading,
+    error: searchError,
+  } = useProductSearch(debouncedSearchQuery, isSearchMode);
 
   const registerShownProducts = useCallback((products: Product[]) => {
     for (const product of products) {
@@ -208,6 +217,54 @@ export function useMoodboard() {
   }, [loadProducts, registerShownProducts]);
 
   useEffect(() => {
+    if (!isSearchMode) return;
+
+    if (searchLoading) return;
+
+    if (searchError) {
+      setBoard(null);
+      setError(searchError);
+      return;
+    }
+
+    if (!searchResults.length) {
+      setBoard(null);
+      setError(`No products found for "${debouncedSearchQuery.trim()}".`);
+      return;
+    }
+
+    setError(null);
+    setProductPool(searchResults);
+    setProductScores(searchScores);
+
+    const nextBoard = buildBoardFromPool(
+      searchResults,
+      searchScores,
+      '',
+      filters,
+      new Set<string>(),
+    );
+
+    if (nextBoard) {
+      setBoard(nextBoard);
+      registerShownProducts(nextBoard.products);
+    } else {
+      setBoard(null);
+      setError(`No products found for "${debouncedSearchQuery.trim()}".`);
+    }
+  }, [
+    isSearchMode,
+    searchLoading,
+    searchResults,
+    searchScores,
+    searchError,
+    debouncedSearchQuery,
+    filters,
+    registerShownProducts,
+  ]);
+
+  useEffect(() => {
+    if (isSearchMode) return;
     if (!productPoolRef.current.length) return;
     const nextBoard = buildBoardFromPool(
       productPoolRef.current,
@@ -232,7 +289,16 @@ export function useMoodboard() {
         registerShownProducts(retryBoard.products);
       }
     }
-  }, [debouncedSearchQuery, filters, registerShownProducts]);
+  }, [debouncedSearchQuery, filters, registerShownProducts, isSearchMode]);
+
+  const wasSearchModeRef = useRef(false);
+  useEffect(() => {
+    if (wasSearchModeRef.current && !isSearchMode && hasLoaded.current) {
+      setError(null);
+      load();
+    }
+    wasSearchModeRef.current = isSearchMode;
+  }, [isSearchMode, load]);
 
   useEffect(() => {
     let cancelled = false;
@@ -272,7 +338,7 @@ export function useMoodboard() {
 
   return {
     board,
-    loading,
+    loading: loading || (isSearchMode && searchLoading),
     refreshing,
     error,
     searchQuery,
@@ -280,6 +346,9 @@ export function useMoodboard() {
     filters,
     setFilters,
     filterFacets,
+    searchResults,
+    searchLoading,
+    searchError,
     reload: load,
     refresh,
   };
