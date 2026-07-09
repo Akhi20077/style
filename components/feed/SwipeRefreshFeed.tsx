@@ -37,6 +37,9 @@ interface SwipeRefreshFeedProps {
   filterFacets: FilterFacets;
   searchLoading?: boolean;
   isSearchMode?: boolean;
+  isSimilarMode?: boolean;
+  similarLabel?: string;
+  onClearDiscoveryMode?: () => void;
 }
 
 function triggerHaptic(style: 'light' | 'medium' | 'success') {
@@ -70,6 +73,9 @@ export function SwipeRefreshFeed({
   filterFacets,
   searchLoading = false,
   isSearchMode = false,
+  isSimilarMode = false,
+  similarLabel,
+  onClearDiscoveryMode,
 }: SwipeRefreshFeedProps) {
   const { isOnboarding, recordScroll } = useOnboarding();
   const { trackEvent } = useEvents();
@@ -287,6 +293,9 @@ export function SwipeRefreshFeed({
         filterFacets={filterFacets}
         searchLoading={searchLoading}
         onboardingLocked={isOnboarding}
+        isSimilarMode={isSimilarMode}
+        similarLabel={similarLabel}
+        onClearDiscoveryMode={onClearDiscoveryMode}
       />
 
       <Animated.View
@@ -314,7 +323,7 @@ export function SwipeRefreshFeed({
         {isSearchMode ? (
           <View className="rounded-full border border-style-periwinkle/25 bg-style-surface/90 px-4 py-2">
             <Text className="text-[11px] font-medium text-style-muted">
-              Tap to save · Double-tap to shop
+              Tap to save · Double-tap to shop · Hold for options
             </Text>
           </View>
         ) : (

@@ -13,7 +13,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { CollageSlot, Product } from '../../types/feed';
 import { useEvents } from '../../contexts/EventsContext';
+import { useFeedProductActions } from '../../contexts/FeedProductActionsContext';
 import { useSaved } from '../../contexts/SavedContext';
+import { showProductActionSheet } from '../../lib/productActions';
 import { ProductPrice } from '../product/ProductPrice';
 
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
@@ -39,8 +41,10 @@ export function CollageImage({
 }: CollageImageProps) {
   const { isSaved, toggleSave } = useSaved();
   const { trackEvent } = useEvents();
+  const feedActions = useFeedProductActions();
   const saved = isSaved(product.id);
   const [pressed, setPressed] = useState(false);
+  const [touchElevated, setTouchElevated] = useState(false);
   const highlight = useSharedValue(saved ? 1 : 0);
   const enterOpacity = useSharedValue(0);
   const mountedAtRef = useRef(Date.now());
@@ -75,6 +79,14 @@ export function CollageImage({
     highlight.value = withTiming(saved ? 1 : 0, { duration: 200 });
   }, [saved, highlight]);
 
+  const setTouchElevatedOn = useCallback(() => {
+    setTouchElevated(true);
+  }, []);
+
+  const setTouchElevatedOff = useCallback(() => {
+    setTouchElevated(false);
+  }, []);
+
   const setPressedOn = useCallback(() => {
     setPressed(true);
     highlight.value = withTiming(1, { duration: 100 });
@@ -103,52 +115,68 @@ export function CollageImage({
   }, [product.id, product.sourceUrl, trackEvent]);
 
   const handleLongPress = useCallback(() => {
-    Alert.alert('Not interested?', 'We will show fewer items like this.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Hide',
-        style: 'destructive',
-        onPress: () => void trackEvent('hide', product.id),
-      },
-    ]);
-  }, [product.id, trackEvent]);
+    showProductActionSheet({
+      onSearchSimilar: () => feedActions?.onSearchSimilar(product),
+      onNotInterested: () => feedActions?.onNotInterested(product),
+    });
+  }, [feedActions, product]);
 
-  const gesture = useMemo(
-    () =>
-      Gesture.Exclusive(
-        Gesture.LongPress()
-          .minDuration(400)
-          .onStart(() => {
-            runOnJS(handleLongPress)();
-          }),
-        Gesture.Exclusive(
-          Gesture.Tap()
-            .numberOfTaps(2)
-            .maxDuration(250)
-            .onBegin(() => {
-              runOnJS(setPressedOn)();
-            })
-            .onFinalize(() => {
-              runOnJS(setPressedOff)();
-            })
-            .onEnd(() => {
-              runOnJS(handleShop)();
-            }),
-          Gesture.Tap()
-            .maxDuration(250)
-            .onBegin(() => {
-              runOnJS(setPressedOn)();
-            })
-            .onFinalize(() => {
-              runOnJS(setPressedOff)();
-            })
-            .onEnd(() => {
-              runOnJS(handleSave)();
-            }),
-        ),
-      ),
-    [handleLongPress, handleSave, handleShop, setPressedOff, setPressedOn],
-  );
+  const gesture = useMemo(() => {
+    const longPressGesture = Gesture.LongPress()
+      .minDuration(420)
+      .maxDistance(14)
+      .onBegin(() => {
+        runOnJS(setTouchElevatedOn)();
+      })
+      .onFinalize(() => {
+        runOnJS(setTouchElevatedOff)();
+      })
+      .onStart(() => {
+        runOnJS(handleLongPress)();
+      });
+
+    const doubleTapGesture = Gesture.Tap()
+      .numberOfTaps(2)
+      .maxDelay(280)
+      .onBegin(() => {
+        runOnJS(setTouchElevatedOn)();
+        runOnJS(setPressedOn)();
+      })
+      .onFinalize(() => {
+        runOnJS(setTouchElevatedOff)();
+        runOnJS(setPressedOff)();
+      })
+      .onEnd(() => {
+        runOnJS(handleShop)();
+      });
+
+    const singleTapGesture = Gesture.Tap()
+      .onBegin(() => {
+        runOnJS(setTouchElevatedOn)();
+        runOnJS(setPressedOn)();
+      })
+      .onFinalize(() => {
+        runOnJS(setTouchElevatedOff)();
+        runOnJS(setPressedOff)();
+      })
+      .onEnd(() => {
+        runOnJS(handleSave)();
+      });
+
+    doubleTapGesture.requireExternalGestureToFail(longPressGesture);
+    singleTapGesture.requireExternalGestureToFail(longPressGesture);
+    singleTapGesture.requireExternalGestureToFail(doubleTapGesture);
+
+    return Gesture.Exclusive(longPressGesture, doubleTapGesture, singleTapGesture);
+  }, [
+    handleLongPress,
+    handleSave,
+    handleShop,
+    setPressedOff,
+    setPressedOn,
+    setTouchElevatedOff,
+    setTouchElevatedOn,
+  ]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: enterOpacity.value,
@@ -170,6 +198,7 @@ export function CollageImage({
   const tileWidth = (slot.width / 100) * containerWidth;
   const tileHeight = (slot.height / 100) * containerHeight;
   const isHighlighted = saved || pressed;
+  const isOnTop = isHighlighted || touchElevated;
 
   return (
     <GestureDetector gesture={gesture}>
@@ -181,18 +210,18 @@ export function CollageImage({
             left: (slot.left / 100) * containerWidth,
             width: tileWidth,
             height: tileHeight,
-            zIndex: isHighlighted ? slot.zIndex + 50 : slot.zIndex,
+            zIndex: isOnTop ? slot.zIndex + 100 : slot.zIndex,
           },
           animatedStyle,
           Platform.select({
             ios: {
-              shadowColor: isHighlighted ? '#7678ED' : '#000000',
-              shadowOffset: { width: 0, height: isHighlighted ? 4 : 2 },
-              shadowOpacity: isHighlighted ? 0.4 : 0.1,
-              shadowRadius: isHighlighted ? 12 : 3,
+              shadowColor: isOnTop ? '#7678ED' : '#000000',
+              shadowOffset: { width: 0, height: isOnTop ? 4 : 2 },
+              shadowOpacity: isOnTop ? 0.4 : 0.1,
+              shadowRadius: isOnTop ? 12 : 3,
             },
             android: {
-              elevation: isHighlighted ? 8 : 2,
+              elevation: isOnTop ? 8 : 2,
             },
           }),
         ]}
@@ -247,7 +276,7 @@ export function CollageImage({
           </View>
         )}
 
-        <View className="absolute left-2.5 top-2.5">
+        <View className="absolute left-2.5 top-2.5" pointerEvents="none">
           <ProductPrice
             price={product.price}
             compareAtPrice={product.compareAtPrice}

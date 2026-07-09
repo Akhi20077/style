@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSaved } from '../contexts/SavedContext';
+import { useSimilarSearch } from '../contexts/SimilarSearchContext';
 import { useProductSearch } from './useProductSearch';
 import { flushPendingEvents } from '../lib/events';
 import { getOrCreateSessionId } from '../lib/session';
@@ -16,6 +17,7 @@ import {
   buildPersonalizedMoodboard,
   fetchPersonalizedProducts,
 } from '../lib/recommendations';
+import { searchSimilarProducts } from '../lib/productSearch';
 import { Moodboard, Product } from '../types/feed';
 import { FeedFilters, FilterFacets } from '../types/filters';
 
@@ -92,6 +94,7 @@ function buildBoardFromPool(
 export function useMoodboard() {
   const { user } = useAuth();
   const { savedIds } = useSaved();
+  const { pendingProduct, clearPending } = useSimilarSearch();
   const savedIdsRef = useRef(savedIds);
   savedIdsRef.current = savedIds;
   const shownProductIdsRef = useRef<Set<string>>(new Set());
@@ -103,6 +106,9 @@ export function useMoodboard() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [similarProduct, setSimilarProduct] = useState<Product | null>(null);
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const [similarError, setSimilarError] = useState<string | null>(null);
   const [filters, setFilters] = useState<FeedFilters>(DEFAULT_FEED_FILTERS);
   const [filterFacets, setFilterFacets] = useState<FilterFacets>({ brands: [], tags: [] });
   const hasLoaded = useRef(false);
@@ -133,19 +139,63 @@ export function useMoodboard() {
   }, [searchQuery]);
 
   const trimmedSearch = debouncedSearchQuery.trim();
-  const isSearchMode = trimmedSearch.length >= MIN_SEARCH_LENGTH;
+  const isTextSearchMode = trimmedSearch.length >= MIN_SEARCH_LENGTH;
+  const isSimilarMode = similarProduct !== null;
+  const isSearchMode = isTextSearchMode || isSimilarMode;
   const {
     results: searchResults,
     scores: searchScores,
     loading: searchLoading,
     error: searchError,
-  } = useProductSearch(debouncedSearchQuery, isSearchMode);
+  } = useProductSearch(debouncedSearchQuery, isTextSearchMode);
 
   const registerShownProducts = useCallback((products: Product[]) => {
     for (const product of products) {
       shownProductIdsRef.current.add(product.id);
     }
   }, []);
+
+  const clearDiscoveryMode = useCallback(() => {
+    setSimilarProduct(null);
+    setSimilarError(null);
+    setSearchQuery('');
+  }, []);
+
+  const startSimilarSearch = useCallback((product: Product) => {
+    setError(null);
+    setSimilarError(null);
+    setSearchQuery('');
+    setSimilarProduct(product);
+  }, []);
+
+  const hideProduct = useCallback(
+    (productId: string) => {
+      setBoard((prev) => {
+        if (!prev) return prev;
+
+        const remaining = prev.products.filter((product) => product.id !== productId);
+        if (remaining.length === prev.products.length) return prev;
+
+        if (remaining.length >= MIN_BOARD_SIZE - 1) {
+          return { ...prev, products: remaining };
+        }
+
+        const exclude = new Set([
+          ...remaining.map((product) => product.id),
+          productId,
+          ...shownProductIdsRef.current,
+        ]);
+        const replacement = productPoolRef.current.find((product) => !exclude.has(product.id));
+        if (replacement) {
+          registerShownProducts([replacement]);
+          return { ...prev, products: [...remaining, replacement] };
+        }
+
+        return remaining.length > 0 ? { ...prev, products: remaining } : prev;
+      });
+    },
+    [registerShownProducts],
+  );
 
   const loadProducts = useCallback(async () => {
     await flushPendingEvents();
@@ -248,7 +298,7 @@ export function useMoodboard() {
   }, [loadProducts, registerShownProducts]);
 
   useEffect(() => {
-    if (!isSearchMode) return;
+    if (!isTextSearchMode) return;
     if (searchLoading) return;
 
     if (searchError || !searchResults.length) {
@@ -265,13 +315,55 @@ export function useMoodboard() {
       registerShownProducts(nextBoard.products);
     }
   }, [
-    isSearchMode,
+    isTextSearchMode,
     searchLoading,
     searchResults,
     searchScores,
     searchError,
     registerShownProducts,
   ]);
+
+  useEffect(() => {
+    if (!similarProduct) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    setSimilarLoading(true);
+    setSimilarError(null);
+
+    searchSimilarProducts(similarProduct.id, 40, controller.signal)
+      .then((result) => {
+        if (cancelled) return;
+
+        if (!result.products.length) {
+          setSimilarError('No similar products found for this item yet.');
+          return;
+        }
+
+        setError(null);
+        setProductPool(result.products);
+        setProductScores(result.scores);
+
+        const nextBoard = buildSearchBoard(result.products, result.scores);
+        if (nextBoard) {
+          setBoard(nextBoard);
+          registerShownProducts(nextBoard.products);
+        }
+      })
+      .catch((err) => {
+        if (cancelled || controller.signal.aborted) return;
+        setSimilarError(err instanceof Error ? err.message : 'Similar search failed');
+      })
+      .finally(() => {
+        if (!cancelled) setSimilarLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [similarProduct, registerShownProducts]);
 
   useEffect(() => {
     if (isSearchMode) return;
@@ -315,6 +407,7 @@ export function useMoodboard() {
 
     if (wasSearchMode && !isSearchMode) {
       setError(null);
+      setSimilarError(null);
       const snapshot = feedSnapshotRef.current;
       if (snapshot) {
         setProductPool(snapshot.pool);
@@ -327,6 +420,12 @@ export function useMoodboard() {
 
     wasSearchModeRef.current = isSearchMode;
   }, [isSearchMode, load]);
+
+  useEffect(() => {
+    if (!pendingProduct) return;
+    startSimilarSearch(pendingProduct);
+    clearPending();
+  }, [pendingProduct, startSimilarSearch, clearPending]);
 
   useEffect(() => {
     let cancelled = false;
@@ -364,20 +463,33 @@ export function useMoodboard() {
     }
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const handleSearchChange = useCallback((text: string) => {
+    if (similarProduct) {
+      setSimilarProduct(null);
+      setSimilarError(null);
+    }
+    setSearchQuery(text);
+  }, [similarProduct]);
+
   return {
     board,
     loading: loading && !board,
-    searchLoading: isSearchMode && searchLoading,
+    searchLoading: (isTextSearchMode && searchLoading) || (isSimilarMode && similarLoading),
     refreshing,
     error,
     searchQuery,
-    setSearchQuery,
+    setSearchQuery: handleSearchChange,
     filters,
     setFilters,
     filterFacets,
     searchResults,
-    searchError,
+    searchError: isSimilarMode ? similarError : searchError,
     isSearchMode,
+    isSimilarMode,
+    similarProduct,
+    startSimilarSearch,
+    clearDiscoveryMode,
+    hideProduct,
     reload: load,
     refresh,
   };

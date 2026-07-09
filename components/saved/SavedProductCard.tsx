@@ -16,9 +16,15 @@ interface SavedProductCardProps {
   product: Product;
   onRemove?: () => void;
   onAddToCollection?: () => void;
+  onLongPress?: () => void;
 }
 
-export function SavedProductCard({ product, onRemove, onAddToCollection }: SavedProductCardProps) {
+export function SavedProductCard({
+  product,
+  onRemove,
+  onAddToCollection,
+  onLongPress,
+}: SavedProductCardProps) {
   const hasLink = Boolean(product.sourceUrl);
   const imageHeight = SAVED_CARD_WIDTH * 1.3;
   const images = product.imageUrls.length ? product.imageUrls : [product.imageUrl];
@@ -28,12 +34,14 @@ export function SavedProductCard({ product, onRemove, onAddToCollection }: Saved
       style={{ width: SAVED_CARD_WIDTH, marginBottom: GAP }}
       className="overflow-hidden rounded-xl border border-style-border bg-style-elevated"
     >
-      <ProductImageCarousel
-        images={images}
-        width={SAVED_CARD_WIDTH}
-        height={imageHeight}
-        productId={product.id}
-      />
+      <Pressable onLongPress={onLongPress} delayLongPress={420}>
+        <ProductImageCarousel
+          images={images}
+          width={SAVED_CARD_WIDTH}
+          height={imageHeight}
+          productId={product.id}
+        />
+      </Pressable>
 
       {onRemove ? (
         <Pressable

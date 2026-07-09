@@ -7,7 +7,7 @@ interface BoardHeaderProps {
 
 export function BoardHeader({ brands }: BoardHeaderProps) {
   return (
-    <View className="px-4">
+    <View style={{ height: 32, justifyContent: 'center' }}>
       <BrandCarousel brands={brands} />
     </View>
   );

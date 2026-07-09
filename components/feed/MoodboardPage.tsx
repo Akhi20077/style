@@ -55,7 +55,7 @@ export function MoodboardPage({ board, boardIndex, height }: MoodboardPageProps)
       />
 
       <View
-        className="absolute left-0 right-0 z-20"
+        className="absolute left-0 right-0 z-20 px-3"
         style={{ top: insets.top + TOP_BAR_HEIGHT }}
       >
         <BoardHeader brands={brands} />

@@ -37,6 +37,9 @@ interface DiscoverTopBarProps {
   filterFacets: FilterFacets;
   searchLoading?: boolean;
   onboardingLocked?: boolean;
+  isSimilarMode?: boolean;
+  similarLabel?: string;
+  onClearDiscoveryMode?: () => void;
 }
 
 export function DiscoverTopBar({
@@ -47,6 +50,9 @@ export function DiscoverTopBar({
   filterFacets,
   searchLoading = false,
   onboardingLocked = false,
+  isSimilarMode = false,
+  similarLabel,
+  onClearDiscoveryMode,
 }: DiscoverTopBarProps) {
   const insets = useSafeAreaInsets();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -55,12 +61,15 @@ export function DiscoverTopBar({
   const activeFilterCount = countActiveFilters(filters);
   const barTop = insets.top + 6;
 
-  const showCyclingPlaceholder = !searchQuery && !searchFocused && !onboardingLocked;
+  const showCyclingPlaceholder =
+    !searchQuery && !searchFocused && !onboardingLocked && !isSimilarMode;
   const placeholder = onboardingLocked
     ? 'Finish onboarding first'
-    : showCyclingPlaceholder
-      ? SEARCH_SUGGESTIONS[placeholderIndex]
-      : 'Search';
+    : isSimilarMode
+      ? similarLabel ?? 'Similar items'
+      : showCyclingPlaceholder
+        ? SEARCH_SUGGESTIONS[placeholderIndex]
+        : 'Search';
 
   useEffect(() => {
     if (!showCyclingPlaceholder) return;
@@ -73,7 +82,11 @@ export function DiscoverTopBar({
   }, [showCyclingPlaceholder]);
 
   const dismissSearch = () => {
-    onSearchChange('');
+    if (isSimilarMode) {
+      onClearDiscoveryMode?.();
+    } else {
+      onSearchChange('');
+    }
     setSearchFocused(false);
     Keyboard.dismiss();
   };
@@ -105,11 +118,17 @@ export function DiscoverTopBar({
         </Pressable>
 
         <View style={[styles.searchBar, onboardingLocked && styles.locked]}>
-          <Ionicons name="sparkles" size={16} color="#7678ED" />
+          <Ionicons name={isSimilarMode ? 'images-outline' : 'sparkles'} size={16} color="#7678ED" />
           <TextInput
-            value={searchQuery}
+            value={isSimilarMode ? (similarLabel ?? 'Similar items') : searchQuery}
             onChangeText={onSearchChange}
-            onFocus={() => setSearchFocused(true)}
+            onFocus={() => {
+              if (isSimilarMode) {
+                dismissSearch();
+                return;
+              }
+              setSearchFocused(true);
+            }}
             onBlur={() => setSearchFocused(false)}
             onSubmitEditing={handleSubmitSearch}
             placeholder={placeholder}
@@ -118,12 +137,12 @@ export function DiscoverTopBar({
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
-            editable={!onboardingLocked}
+            editable={!onboardingLocked && !isSimilarMode}
           />
           {searchLoading ? (
             <ActivityIndicator size="small" color="#7678ED" style={styles.searchSpinner} />
           ) : null}
-          {searchQuery.length > 0 && !onboardingLocked && !searchLoading ? (
+          {(searchQuery.length > 0 || isSimilarMode) && !onboardingLocked && !searchLoading ? (
             <Pressable onPress={dismissSearch} hitSlop={8}>
               <Ionicons name="close-circle" size={16} color="#6B6B6B" />
             </Pressable>

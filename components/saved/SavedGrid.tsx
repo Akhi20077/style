@@ -3,13 +3,14 @@ import { FlatList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileAvatarButton } from '../layout/ProfileAvatarButton';
 import { useSaved } from '../../contexts/SavedContext';
+import { Product } from '../../types/feed';
 import { SavedProductCard } from './SavedProductCard';
 
 const GAP = 12;
 const NUM_COLUMNS = 2;
 const HORIZONTAL_PADDING = 16;
 
-export function SavedGrid() {
+export function SavedGrid({ onLongPressProduct }: { onLongPressProduct?: (product: Product) => void }) {
   const insets = useSafeAreaInsets();
   const { savedProducts, loading, toggleSave } = useSaved();
 
@@ -60,7 +61,11 @@ export function SavedGrid() {
           columnWrapperStyle={{ gap: GAP }}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
-            <SavedProductCard product={item} onRemove={() => toggleSave(item)} />
+            <SavedProductCard
+              product={item}
+              onRemove={() => toggleSave(item)}
+              onLongPress={onLongPressProduct ? () => onLongPressProduct(item) : undefined}
+            />
           )}
         />
       )}

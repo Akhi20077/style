@@ -165,6 +165,34 @@ export async function searchProducts(
   return { products, scores };
 }
 
+export async function searchSimilarProducts(
+  productId: string,
+  limit = 40,
+  signal?: AbortSignal,
+): Promise<ProductSearchResult> {
+  if (!productId || !isSupabaseConfigured) {
+    return { products: [], scores: new Map() };
+  }
+
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+
+  const { data: rows, error: rpcError } = await supabase.rpc('search_similar_products', {
+    p_product_id: productId,
+    p_limit: limit,
+  });
+
+  if (rpcError) throw new Error(rpcError.message);
+
+  const ranked = (rows ?? []) as { product_id: string; score: number }[];
+  const scores = new Map<string, number>();
+  for (const row of ranked) scores.set(row.product_id, row.score);
+
+  const products = await fetchProductsByIds(ranked.map((r) => r.product_id));
+  return { products, scores };
+}
+
 export function isSemanticSearchAvailable(): boolean {
   return isSupabaseConfigured;
 }

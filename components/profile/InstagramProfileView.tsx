@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../contexts/AuthContext';
 import { useProfileData } from '../../hooks/useProfileData';
+import { useSavedProductActions } from '../../hooks/useSavedProductActions';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { followUser, unfollowUser } from '../../lib/social';
 import { ProfileHeader } from './ProfileHeader';
@@ -43,6 +44,7 @@ export function InstagramProfileView({
   const router = useRouter();
   const { user, signOut, changeAvatar } = useAuth();
   const { toggleSave } = useSaved();
+  const { showSavedProductActions } = useSavedProductActions();
   const { profile, stats, savedItems, fitPosts, collections, isFollowingUser, loading, refreshing, error, refresh } =
     useProfileData(userId, isOwnProfile);
 
@@ -261,6 +263,7 @@ export function InstagramProfileView({
                   : undefined
               }
               onAddToCollection={isOwnProfile ? openAddToCollection : undefined}
+              onLongPressProduct={showSavedProductActions}
               emptyLabel={isOwnProfile ? 'No saved items yet' : 'No saved items'}
             />
           ) : (

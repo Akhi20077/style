@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { EventsProvider } from '../contexts/EventsContext';
 import { SavedProvider } from '../contexts/SavedContext';
 import { OnboardingProvider } from '../contexts/OnboardingContext';
+import { SimilarSearchProvider } from '../contexts/SimilarSearchContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 function RootLayoutNav() {
@@ -64,9 +65,11 @@ export default function RootLayout() {
       <AuthProvider>
         <EventsProvider>
           <SavedProvider>
-            <OnboardingProvider>
-              <RootLayoutNav />
-            </OnboardingProvider>
+            <SimilarSearchProvider>
+              <OnboardingProvider>
+                <RootLayoutNav />
+              </OnboardingProvider>
+            </SimilarSearchProvider>
           </SavedProvider>
         </EventsProvider>
       </AuthProvider>

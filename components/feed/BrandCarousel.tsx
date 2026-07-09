@@ -1,7 +1,17 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
+import {
+  LayoutChangeEvent,
+  NativeSyntheticEvent,
+  Platform,
+  StyleSheet,
+  Text,
+  TextLayoutEventData,
+  View,
+} from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -13,77 +23,156 @@ interface BrandCarouselProps {
 }
 
 const SEPARATOR = '   ·   ';
+const EDGE_PAD = 12;
+const FADE_WIDTH = 20;
+const ROW_HEIGHT = 32;
+const BG_COLOR = 'rgba(10,10,10,0.98)';
 
 export function BrandCarousel({ brands }: BrandCarouselProps) {
   const translateX = useSharedValue(0);
-  const [segmentWidth, setSegmentWidth] = useState(0);
+  const [containerWidth, setContainerWidth] = useState(0);
+  const [labelWidth, setLabelWidth] = useState(0);
 
   const label = brands.join(SEPARATOR);
+  const visibleWidth = Math.max(containerWidth - EDGE_PAD * 2, 0);
+  const shouldScroll = labelWidth > visibleWidth + 2;
 
   useEffect(() => {
-    if (segmentWidth <= 0 || brands.length <= 1) {
+    cancelAnimation(translateX);
+
+    if (!shouldScroll || labelWidth <= 0) {
       translateX.value = 0;
       return;
     }
 
     translateX.value = 0;
     translateX.value = withRepeat(
-      withTiming(-segmentWidth, {
-        duration: Math.max(segmentWidth * 16, 6000),
+      withTiming(-labelWidth, {
+        duration: Math.max(labelWidth * 14, 5500),
         easing: Easing.linear,
       }),
       -1,
       false,
     );
-  }, [brands, label, segmentWidth, translateX]);
+  }, [label, labelWidth, shouldScroll, translateX]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
 
-  const onSegmentLayout = (event: LayoutChangeEvent) => {
-    const width = event.nativeEvent.layout.width;
-    if (width > 0 && width !== segmentWidth) {
-      setSegmentWidth(width);
+  const onContainerLayout = (event: LayoutChangeEvent) => {
+    const width = Math.round(event.nativeEvent.layout.width);
+    if (width > 0) {
+      setContainerWidth((current) => (current === width ? current : width));
+    }
+  };
+
+  const onLabelLayout = (event: NativeSyntheticEvent<TextLayoutEventData>) => {
+    const width = Math.ceil(
+      event.nativeEvent.lines.reduce((max, line) => Math.max(max, line.width), 0),
+    );
+    if (width > 0) {
+      setLabelWidth((current) => (current === width ? current : width));
     }
   };
 
   if (!brands.length) return null;
 
   return (
-    <View style={styles.clip}>
-      <Animated.View style={[styles.row, animatedStyle]}>
-        <View style={styles.segment} onLayout={onSegmentLayout}>
+    <View style={styles.wrapper} onLayout={onContainerLayout}>
+      <Text
+        pointerEvents="none"
+        style={[styles.text, styles.measureText]}
+        onTextLayout={onLabelLayout}
+      >
+        {label}
+      </Text>
+
+      <View style={styles.clip}>
+        <Animated.View
+          style={[
+            styles.track,
+            shouldScroll ? animatedStyle : styles.trackCentered,
+          ]}
+        >
           <Text style={styles.text}>{label}</Text>
-        </View>
-        {brands.length > 1 ? (
-          <View style={styles.segment}>
-            <Text style={styles.text}>{label}</Text>
-          </View>
-        ) : null}
-      </Animated.View>
+          {shouldScroll ? <Text style={styles.text}>{label}</Text> : null}
+        </Animated.View>
+      </View>
+
+      {shouldScroll ? (
+        <>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[BG_COLOR, 'transparent']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.fadeLeft}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['transparent', BG_COLOR]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.fadeRight}
+          />
+        </>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  clip: {
-    overflow: 'hidden',
-    height: 28,
+  wrapper: {
+    height: ROW_HEIGHT,
+    width: '100%',
+    position: 'relative',
     justifyContent: 'center',
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  measureText: {
+    position: 'absolute',
+    top: -9999,
+    left: 0,
+    opacity: 0,
   },
-  segment: {
+  clip: {
+    flex: 1,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    paddingHorizontal: EDGE_PAD,
+  },
+  track: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
+  },
+  trackCentered: {
+    justifyContent: 'center',
+    width: '100%',
   },
   text: {
-    fontSize: 17,
+    fontSize: 16,
+    lineHeight: 24,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
     color: '#F5F5F5',
+    flexShrink: 0,
+    ...(Platform.OS === 'android' ? { includeFontPadding: false } : {}),
+  },
+  fadeLeft: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: FADE_WIDTH,
+    zIndex: 1,
+  },
+  fadeRight: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: FADE_WIDTH,
+    zIndex: 1,
   },
 });

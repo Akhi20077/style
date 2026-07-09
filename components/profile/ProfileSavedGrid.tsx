@@ -11,6 +11,7 @@ interface ProfileSavedGridProps {
   isOwnProfile?: boolean;
   onRemove?: (product: Product) => void;
   onAddToCollection?: (product: Product) => void;
+  onLongPressProduct?: (product: Product) => void;
   emptyLabel?: string;
 }
 
@@ -19,6 +20,7 @@ export function ProfileSavedGrid({
   isOwnProfile = false,
   onRemove,
   onAddToCollection,
+  onLongPressProduct,
   emptyLabel = 'No saved items yet',
 }: ProfileSavedGridProps) {
   if (!posts.length) {
@@ -47,6 +49,7 @@ export function ProfileSavedGrid({
               ? () => onAddToCollection(product)
               : undefined
           }
+          onLongPress={onLongPressProduct ? () => onLongPressProduct(product) : undefined}
         />
       ))}
     </View>
