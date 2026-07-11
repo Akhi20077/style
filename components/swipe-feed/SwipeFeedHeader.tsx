@@ -16,6 +16,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useUserSearch } from '../../hooks/useUserSearch';
 import { SwipeFeedTab } from '../../hooks/useSwipeFeed';
 import { ProfileAvatarButton } from '../layout/ProfileAvatarButton';
+import { InboxButton } from '../notifications/InboxButton';
 import { UserSearchRow } from '../search/UserSearchRow';
 
 const SEARCH_BAR_HEIGHT = 40;
@@ -113,6 +114,7 @@ export function SwipeFeedHeader({ activeTab, onTabChange }: SwipeFeedHeaderProps
           ) : null}
         </View>
 
+        <InboxButton />
         <ProfileAvatarButton />
       </View>
 
