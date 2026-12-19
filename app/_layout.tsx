@@ -21,17 +21,12 @@ function RootLayoutNav() {
 
     const inTabs = segments[0] === '(tabs)';
     const onProfile = segments[0] === 'profile';
-    const onUser = segments[0] === 'user';
-    const onConnections = segments[0] === 'connections';
     const rootSegment = segments[0] as string;
     const onCollection = rootSegment === 'collection';
-    const onPost = rootSegment === 'post';
-    const onInbox = rootSegment === 'inbox';
     const onLogin = !segments[0];
     const onAuthCallback = segments[0] === 'auth';
 
-    const requiresAuth =
-      inTabs || onProfile || onUser || onConnections || onCollection || onPost || onInbox;
+    const requiresAuth = inTabs || onProfile || onCollection;
 
     if (!session && requiresAuth) {
       router.replace('/');
@@ -52,11 +47,6 @@ function RootLayoutNav() {
       >
         <Stack.Screen name="profile/edit" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="collection/[id]" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="post/create" options={{ animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="post/[id]" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="user/[id]" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="connections/[id]" options={{ animation: 'slide_from_right' }} />
-        <Stack.Screen name="inbox" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </>
   );

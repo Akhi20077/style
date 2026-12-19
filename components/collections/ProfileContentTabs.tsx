@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-export type ProfileTab = 'posts' | 'items' | 'collections';
+export type ProfileTab = 'items' | 'collections';
 
 interface ProfileContentTabsProps {
   activeTab: ProfileTab;
@@ -22,20 +22,6 @@ export function ProfileContentTabs({ activeTab, onTabChange }: ProfileContentTab
         />
         <Text style={[styles.tabText, activeTab === 'items' && styles.tabTextActive]}>
           Saved
-        </Text>
-      </Pressable>
-
-      <Pressable
-        onPress={() => onTabChange('posts')}
-        style={[styles.tab, activeTab === 'posts' && styles.tabActive]}
-      >
-        <Ionicons
-          name={activeTab === 'posts' ? 'grid' : 'grid-outline'}
-          size={18}
-          color={activeTab === 'posts' ? '#F5F5F5' : '#6B6B6B'}
-        />
-        <Text style={[styles.tabText, activeTab === 'posts' && styles.tabTextActive]}>
-          Posts
         </Text>
       </Pressable>
 

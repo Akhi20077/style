@@ -1,5 +1,5 @@
 import { User } from '@supabase/supabase-js';
-import { PublicProfile, ProfileStats } from '../types/social';
+import { PublicProfile, ProfileStats } from '../types/profile';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 interface DbProfile {
@@ -85,74 +85,27 @@ export async function ensureCurrentUserProfile(user: User): Promise<PublicProfil
   return mapProfile(created as DbProfile);
 }
 
-export async function fetchPublicProfile(userId: string): Promise<PublicProfile | null> {
-  requireSupabase();
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, username, display_name, bio, avatar_url, personal_tags')
-    .eq('id', userId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return data ? mapProfile(data as DbProfile) : null;
-}
-
 export async function fetchProfileStats(userId: string): Promise<ProfileStats> {
   requireSupabase();
 
-  const [savedResult, followersResult, followingResult] = await Promise.all([
+  const [savedResult, collectionsResult] = await Promise.all([
     supabase
       .from('saved_items')
       .select('*', { count: 'exact', head: true })
       .eq('user_id', userId),
     supabase
-      .from('follows')
+      .from('collections')
       .select('*', { count: 'exact', head: true })
-      .eq('following_id', userId),
-    supabase
-      .from('follows')
-      .select('*', { count: 'exact', head: true })
-      .eq('follower_id', userId),
+      .eq('user_id', userId),
   ]);
 
   if (savedResult.error) throw new Error(savedResult.error.message);
-  if (followersResult.error) throw new Error(followersResult.error.message);
-  if (followingResult.error) throw new Error(followingResult.error.message);
+  if (collectionsResult.error) throw new Error(collectionsResult.error.message);
 
   return {
     savedCount: savedResult.count ?? 0,
-    followersCount: followersResult.count ?? 0,
-    followingCount: followingResult.count ?? 0,
+    collectionsCount: collectionsResult.count ?? 0,
   };
-}
-
-export async function searchProfiles(
-  query: string,
-  currentUserId: string,
-): Promise<PublicProfile[]> {
-  requireSupabase();
-
-  const trimmed = query.trim();
-  if (!trimmed) return [];
-
-  const pattern = `%${trimmed}%`;
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, username, display_name, bio, avatar_url, personal_tags')
-    .or(`username.ilike.${pattern},display_name.ilike.${pattern}`)
-    .neq('id', currentUserId)
-    .limit(25);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return (data as DbProfile[]).map(mapProfile);
 }
 
 export async function updatePublicProfile(input: {

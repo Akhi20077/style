@@ -1,19 +1,14 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ProfileStats, PublicProfile } from '../../types/social';
+import { ProfileStats, PublicProfile } from '../../types/profile';
 
 const AVATAR_SIZE = 86;
 
 interface ProfileHeaderProps {
   profile: PublicProfile;
   stats: ProfileStats;
-  isOwnProfile: boolean;
-  isFollowing: boolean;
-  followLoading: boolean;
-  onFollowPress: () => void;
   onEditPress: () => void;
-  onConnectionsPress: (tab: 'followers' | 'following') => void;
+  onCollectionsPress?: () => void;
   onAvatarPress?: () => void;
   avatarLoading?: boolean;
 }
@@ -44,12 +39,8 @@ function StatColumn({
 export function ProfileHeader({
   profile,
   stats,
-  isOwnProfile,
-  isFollowing,
-  followLoading,
-  onFollowPress,
   onEditPress,
-  onConnectionsPress,
+  onCollectionsPress,
   onAvatarPress,
   avatarLoading,
 }: ProfileHeaderProps) {
@@ -86,14 +77,9 @@ export function ProfileHeader({
         <View style={styles.statsRow}>
           <StatColumn value={stats.savedCount} label="saved" />
           <StatColumn
-            value={stats.followersCount}
-            label="followers"
-            onPress={() => onConnectionsPress('followers')}
-          />
-          <StatColumn
-            value={stats.followingCount}
-            label="following"
-            onPress={() => onConnectionsPress('following')}
+            value={stats.collectionsCount}
+            label="collections"
+            onPress={onCollectionsPress}
           />
         </View>
       </View>
@@ -114,33 +100,9 @@ export function ProfileHeader({
       ) : null}
 
       <View style={styles.actionsRow}>
-        {isOwnProfile ? (
-          <>
-            <Pressable onPress={onEditPress} style={styles.editButton}>
-              <Text style={styles.editButtonText}>Edit profile</Text>
-            </Pressable>
-            <Pressable style={styles.iconButton}>
-              <Ionicons name="person-add-outline" size={18} color="#F5F5F5" />
-            </Pressable>
-          </>
-        ) : (
-          <Pressable
-            onPress={onFollowPress}
-            disabled={followLoading}
-            style={[
-              styles.followButton,
-              isFollowing ? styles.followingButton : styles.followButtonActive,
-            ]}
-          >
-            {followLoading ? (
-              <ActivityIndicator color={isFollowing ? '#F5F5F5' : '#FFFFFF'} />
-            ) : (
-              <Text style={[styles.followText, isFollowing && styles.followingText]}>
-                {isFollowing ? 'Following' : 'Follow'}
-              </Text>
-            )}
-          </Pressable>
-        )}
+        <Pressable onPress={onEditPress} style={styles.editButton}>
+          <Text style={styles.editButtonText}>Edit profile</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -260,37 +222,6 @@ const styles = StyleSheet.create({
   editButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#F5F5F5',
-  },
-  iconButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    backgroundColor: '#1C1C1C',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  followButton: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 8,
-    paddingVertical: 8,
-  },
-  followButtonActive: {
-    backgroundColor: '#7678ED',
-  },
-  followingButton: {
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-    backgroundColor: '#0A0A0A',
-  },
-  followText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  followingText: {
     color: '#F5F5F5',
   },
 });

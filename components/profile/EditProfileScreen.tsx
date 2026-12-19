@@ -16,7 +16,7 @@ import { Input } from '../ui/Input';
 import { useAuth } from '../../contexts/AuthContext';
 import { ensureCurrentUserProfile, updatePublicProfile } from '../../lib/profiles';
 import { isSupabaseConfigured } from '../../lib/supabase';
-import { PublicProfile } from '../../types/social';
+import { PublicProfile } from '../../types/profile';
 
 function TagsEditor({
   tags,

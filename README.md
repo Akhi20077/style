@@ -44,15 +44,32 @@ style-app/
 ├── app/                  # Expo Router screens
 │   ├── _layout.tsx       # Root layout + auth routing
 │   ├── index.tsx         # Login screen
-│   └── (tabs)/           # Discover + Saved tabs
+│   ├── (tabs)/           # Discover + Profile tabs
+│   └── collection/       # A single collection
 ├── components/
 │   ├── ui/               # Reusable UI components
-│   └── feed/             # Discover collage feed
-├── contexts/
-│   └── AuthContext.tsx   # Supabase auth state
-└── lib/
-    └── supabase.ts       # Supabase client
+│   ├── feed/             # Discover collage feed
+│   ├── collections/      # Collections UI
+│   └── profile/          # Your profile (saved items, collections)
+├── contexts/             # Auth, saved items, events, onboarding
+├── hooks/                # Data hooks (useMoodboard, useProfileData, ...)
+├── lib/                  # Supabase access, recommendations, search
+└── supabase/
+    ├── migrations/       # Database schema
+    └── functions/        # Edge Functions (embed-search)
 ```
+
+## Database
+
+`supabase/migrations/001_schema.sql` is the full schema: profiles, saved items,
+collections, interaction events, product embeddings, taste profiles, and the
+feed and search functions. The `products` and `brands` tables come from the
+catalog pipeline and must exist before you run it.
+
+- **New project:** run `001_schema.sql` in Dashboard → SQL Editor.
+- **Existing project** (ran the old 001–027 migrations): run `001_schema.sql`,
+  then `002_remove_social_features.sql`, which drops posts, likes, follows and
+  notifications. Then delete the `fit-posts` bucket in Dashboard → Storage.
 
 ## Brand Colors
 

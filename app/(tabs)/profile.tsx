@@ -1,7 +1,7 @@
 import { Redirect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../../contexts/AuthContext';
-import { InstagramProfileView } from '../../components/profile/InstagramProfileView';
+import { ProfileView } from '../../components/profile/ProfileView';
 
 export default function ProfileTab() {
   const { user } = useAuth();
@@ -13,7 +13,7 @@ export default function ProfileTab() {
   return (
     <>
       <StatusBar style="light" />
-      <InstagramProfileView userId={user.id} isOwnProfile />
+      <ProfileView />
     </>
   );
 }
