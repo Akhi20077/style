@@ -98,6 +98,9 @@ export function useMoodboard() {
   const savedIdsRef = useRef(savedIds);
   savedIdsRef.current = savedIds;
   const shownProductIdsRef = useRef<Set<string>>(new Set());
+  // Set after "not interested": the loaded pool was ranked before the hide, so
+  // the next refresh fetches a new one that applies the hide penalty.
+  const poolStaleRef = useRef(false);
   const [productPool, setProductPool] = useState<Product[]>([]);
   const [productScores, setProductScores] = useState<Map<string, number>>(new Map());
   const [board, setBoard] = useState<Moodboard | null>(null);
@@ -170,6 +173,7 @@ export function useMoodboard() {
 
   const hideProduct = useCallback(
     (productId: string) => {
+      poolStaleRef.current = true;
       setBoard((prev) => {
         if (!prev) return prev;
 
@@ -216,6 +220,7 @@ export function useMoodboard() {
       );
     }
 
+    poolStaleRef.current = false;
     setProductPool(products);
     setProductScores(scores);
 
@@ -271,13 +276,15 @@ export function useMoodboard() {
     };
 
     try {
-      let nextBoard = buildBoardFromPool(
-        productPoolRef.current,
-        productScoresRef.current,
-        debouncedSearchQueryRef.current,
-        filtersRef.current,
-        excludeIds,
-      );
+      const nextBoard = poolStaleRef.current
+        ? null
+        : buildBoardFromPool(
+            productPoolRef.current,
+            productScoresRef.current,
+            debouncedSearchQueryRef.current,
+            filtersRef.current,
+            excludeIds,
+          );
 
       if (nextBoard && boardsDiffer(nextBoard)) {
         setBoard(nextBoard);

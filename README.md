@@ -70,6 +70,23 @@ catalog pipeline and must exist before you run it.
 - **Existing project** (ran the old 001–027 migrations): run `001_schema.sql`,
   then `002_remove_social_features.sql`, which drops posts, likes, follows and
   notifications. Then delete the `fit-posts` bucket in Dashboard → Storage.
+- Later migrations (`003_…` onwards) are run in order, once each.
+
+## Evaluating the feed
+
+`scripts/eval_feed.py` measures recommendation quality with a leave-one-out
+test: for each user it hides one save, builds their feed from the rest, and
+checks whether that save (or something like it) comes back. It runs the real
+feed SQL inside transactions that are always rolled back, so nothing changes.
+Pass `--with <migration.sql>` to compare a feed change before deploying it.
+
+```bash
+pip install psycopg2-binary
+DATABASE_URL="postgresql://..." python3 scripts/eval_feed.py \
+  --with supabase/migrations/003_feed_slots_and_hides.sql
+```
+
+`DATABASE_URL` is under Dashboard → Connect → Session pooler.
 
 ## Brand Colors
 
