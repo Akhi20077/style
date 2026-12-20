@@ -1,6 +1,6 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -205,6 +205,18 @@ export default function LoginScreen() {
         >
           <Text style={styles.loginLinkLabel}>Log in</Text>
         </TouchableOpacity>
+
+        <Text style={styles.legal}>
+          By continuing you agree to our{' '}
+          <Text style={styles.legalLink} onPress={() => router.push('/legal/terms' as Href)}>
+            Terms
+          </Text>{' '}
+          and{' '}
+          <Text style={styles.legalLink} onPress={() => router.push('/legal/privacy' as Href)}>
+            Privacy Policy
+          </Text>
+          .
+        </Text>
       </View>
 
       <Modal visible={emailMode !== null} animationType="slide" transparent onRequestClose={closeEmail}>
@@ -371,6 +383,17 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
+  },
+  legal: {
+    textAlign: 'center',
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#6B6B6B',
+    marginTop: 4,
+  },
+  legalLink: {
+    color: '#C8C8C8',
+    textDecorationLine: 'underline',
   },
   modalBackdrop: {
     flex: 1,

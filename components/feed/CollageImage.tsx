@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { FEED_IMAGE_WIDTH, sizedImageUrl } from '../../lib/imageUrl';
+import { withStyleUtm } from '../../lib/shopUrl';
+import { useRouter, type Href } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Platform, StyleSheet, View } from 'react-native';
@@ -43,6 +45,7 @@ export function CollageImage({
   const { isSaved, toggleSave } = useSaved();
   const { trackEvent } = useEvents();
   const feedActions = useFeedProductActions();
+  const router = useRouter();
   const saved = isSaved(product.id);
   const [pressed, setPressed] = useState(false);
   const [touchElevated, setTouchElevated] = useState(false);
@@ -112,15 +115,17 @@ export function CollageImage({
     }
 
     void trackEvent('shop_click', product.id);
-    void Linking.openURL(url);
+    void Linking.openURL(withStyleUtm(url));
   }, [product.id, product.sourceUrl, trackEvent]);
 
   const handleLongPress = useCallback(() => {
     showProductActionSheet({
       onSearchSimilar: () => feedActions?.onSearchSimilar(product),
+      brandName: product.brand || undefined,
+      onViewBrand: () => router.push(`/brand/${encodeURIComponent(product.brand)}` as Href),
       onNotInterested: () => feedActions?.onNotInterested(product),
     });
-  }, [feedActions, product]);
+  }, [feedActions, product, router]);
 
   const gesture = useMemo(() => {
     const longPressGesture = Gesture.LongPress()

@@ -22,12 +22,14 @@ export function useSavedProductActions() {
     (product: Product) => {
       showProductActionSheet({
         onSearchSimilar: () => openSimilarSearch(product),
+        brandName: product.brand || undefined,
+        onViewBrand: () => router.push(`/brand/${encodeURIComponent(product.brand)}` as Href),
         onNotInterested: () => {
           void trackEvent('hide', product.id);
         },
       });
     },
-    [openSimilarSearch, trackEvent],
+    [openSimilarSearch, router, trackEvent],
   );
 
   return { showSavedProductActions, openSimilarSearch };

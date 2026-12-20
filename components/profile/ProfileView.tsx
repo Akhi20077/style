@@ -3,10 +3,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  ActionSheetIOS,
   ActivityIndicator,
   Alert,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -33,7 +31,7 @@ import { Product } from '../../types/feed';
 export function ProfileView() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, signOut, changeAvatar } = useAuth();
+  const { user, changeAvatar } = useAuth();
   const { toggleSave } = useSaved();
   const { showSavedProductActions } = useSavedProductActions();
   const { profile, stats, savedItems, collections, loading, refreshing, error, refresh } =
@@ -77,11 +75,6 @@ export function ProfileView() {
     await refresh();
   }, [changeAvatar, refresh]);
 
-  const handleLogout = useCallback(async () => {
-    await signOut();
-    router.replace('/');
-  }, [router, signOut]);
-
   const handleCreateCollection = useCallback(
     async (name: string, description: string) => {
       if (!user) return;
@@ -103,37 +96,6 @@ export function ProfileView() {
     setCollectionProduct(product);
     setAddToCollectionOpen(true);
   }, []);
-
-  const openMenu = useCallback(() => {
-    const options = ['Edit profile', 'Log out', 'Cancel'];
-    const destructiveButtonIndex = 1;
-    const cancelButtonIndex = 2;
-
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options,
-          destructiveButtonIndex,
-          cancelButtonIndex,
-        },
-        (index) => {
-          if (index === 0) router.push('/profile/edit');
-          if (index === 1) void handleLogout();
-        },
-      );
-      return;
-    }
-
-    Alert.alert('Account', undefined, [
-      { text: 'Edit profile', onPress: () => router.push('/profile/edit') },
-      {
-        text: 'Log out',
-        style: 'destructive',
-        onPress: () => void handleLogout(),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }, [router, handleLogout]);
 
   if (loading && !profile) {
     return (
@@ -166,7 +128,11 @@ export function ProfileView() {
             </Text>
           </View>
 
-          <Pressable onPress={openMenu} style={styles.topBarSide}>
+          <Pressable
+            onPress={() => router.push('/settings' as Href)}
+            style={styles.topBarSide}
+            accessibilityLabel="Settings"
+          >
             <Ionicons name="menu-outline" size={26} color="#F5F5F5" />
           </Pressable>
         </View>

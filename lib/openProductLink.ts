@@ -1,6 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
 import { Alert, Linking, Platform } from 'react-native';
 import { trackEvent } from './events';
+import { withStyleUtm } from './shopUrl';
 
 export async function openProductLink(
   url: string | null | undefined,
@@ -18,9 +19,9 @@ export async function openProductLink(
 
   try {
     if (Platform.OS === 'web') {
-      await Linking.openURL(trimmed);
+      await Linking.openURL(withStyleUtm(trimmed));
     } else {
-      await WebBrowser.openBrowserAsync(trimmed);
+      await WebBrowser.openBrowserAsync(withStyleUtm(trimmed));
     }
     return true;
   } catch {

@@ -26,7 +26,9 @@ function RootLayoutNav() {
     const onLogin = !segments[0];
     const onAuthCallback = segments[0] === 'auth';
 
-    const requiresAuth = inTabs || onProfile || onCollection;
+    const onSettings = rootSegment === 'settings';
+
+    const requiresAuth = inTabs || onProfile || onCollection || onSettings;
 
     if (!session && requiresAuth) {
       router.replace('/');
@@ -47,6 +49,9 @@ function RootLayoutNav() {
       >
         <Stack.Screen name="profile/edit" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="collection/[id]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="brand/[name]" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="legal/[doc]" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </>
   );

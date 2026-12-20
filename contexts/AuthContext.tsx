@@ -10,6 +10,7 @@ import {
 import { ensureCurrentUserProfile } from '../lib/profiles';
 import { createSessionFromUrl } from '../lib/oauth';
 import { resetEventsSession } from '../lib/events';
+import { deleteMyAccount } from '../lib/account';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   signInWithApple,
@@ -27,6 +28,7 @@ interface AuthContextType {
   signInWithApple: () => Promise<{ error: string | null }>;
   signInWithFacebook: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<{ error: string | null }>;
   updateProfile: (input: { fullName: string; phone: string }) => Promise<{ error: string | null }>;
   changeEmail: (email: string) => Promise<{ error: string | null }>;
   changePassword: (password: string) => Promise<{ error: string | null }>;
@@ -128,6 +130,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const deleteAccount = async () => {
+    if (!session?.user?.id) {
+      return { error: 'You must be signed in to delete your account.' };
+    }
+
+    try {
+      await deleteMyAccount(session.user.id);
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : 'Failed to delete account',
+      };
+    }
+
+    await signOut();
+    return { error: null };
+  };
+
   const updateProfile = async (input: { fullName: string; phone: string }) => {
     try {
       await updateProfileDetails(input);
@@ -188,6 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithApple: () => runSocialSignIn(signInWithApple),
         signInWithFacebook: () => runSocialSignIn(signInWithFacebook),
         signOut,
+        deleteAccount,
         updateProfile,
         changeEmail,
         changePassword,
