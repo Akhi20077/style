@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -18,6 +19,7 @@ import {
   fetchPersonalizedProducts,
 } from '../lib/recommendations';
 import { searchSimilarProducts } from '../lib/productSearch';
+import { FEED_IMAGE_WIDTH, sizedImageUrl } from '../lib/imageUrl';
 import { Moodboard, Product } from '../types/feed';
 import { FeedFilters, FilterFacets } from '../types/filters';
 
@@ -25,6 +27,14 @@ const BOARD_SIZE = 8;
 const MIN_BOARD_SIZE = 8;
 const SEARCH_DEBOUNCE_MS = 650;
 const MIN_SEARCH_LENGTH = 3;
+// Start fetching the next pool in the background when fewer unseen products
+// than this remain, so a swipe rarely has to wait for the network.
+const PREFETCH_WHEN_REMAINING = BOARD_SIZE * 2;
+
+interface ProductPoolResult {
+  products: Product[];
+  scores: Map<string, number>;
+}
 
 function buildSearchBoard(pool: Product[], scores: Map<string, number>): Moodboard | null {
   if (!pool.length) return null;
@@ -99,8 +109,15 @@ export function useMoodboard() {
   savedIdsRef.current = savedIds;
   const shownProductIdsRef = useRef<Set<string>>(new Set());
   // Set after "not interested": the loaded pool was ranked before the hide, so
-  // the next refresh fetches a new one that applies the hide penalty.
+  // the next refresh uses a new one that applies the hide penalty.
   const poolStaleRef = useRef(false);
+  // Background fetch of the next pool. Bumping the generation discards a fetch
+  // that started before something it should know about (a hide, a new user).
+  const poolGenerationRef = useRef(0);
+  const prefetchRef = useRef<{
+    generation: number;
+    promise: Promise<ProductPoolResult | null>;
+  } | null>(null);
   const [productPool, setProductPool] = useState<Product[]>([]);
   const [productScores, setProductScores] = useState<Map<string, number>>(new Map());
   const [board, setBoard] = useState<Moodboard | null>(null);
@@ -171,9 +188,119 @@ export function useMoodboard() {
     setSimilarProduct(product);
   }, []);
 
+  const discardPrefetch = useCallback(() => {
+    poolGenerationRef.current += 1;
+    prefetchRef.current = null;
+  }, []);
+
+  const fetchPool = useCallback(async (): Promise<ProductPoolResult> => {
+    await flushPendingEvents();
+
+    const sessionId = sessionIdRef.current ?? (await getOrCreateSessionId());
+    sessionIdRef.current = sessionId;
+
+    const result = await fetchPersonalizedProducts(
+      user?.id ?? null,
+      sessionId,
+      savedIdsRef.current,
+      shownProductIdsRef.current,
+    );
+
+    if (!result.products.length) {
+      throw new Error(
+        'No new products available right now. Check back later or browse saved items.',
+      );
+    }
+
+    return result;
+  }, [user?.id]);
+
+  /** Download the images of the board that would come next, before it is shown. */
+  const prefetchNextBoardImages = useCallback(
+    (pool: Product[], scores: Map<string, number>, excludeIds: Set<string>) => {
+      const next = buildBoardFromPool(
+        pool,
+        scores,
+        debouncedSearchQueryRef.current,
+        filtersRef.current,
+        excludeIds,
+      );
+      if (!next) return;
+      Image.prefetch(
+        next.products.map((product) => sizedImageUrl(product.imageUrl, FEED_IMAGE_WIDTH)),
+      ).catch(() => undefined);
+    },
+    [],
+  );
+
+  const startPoolPrefetch = useCallback((): Promise<ProductPoolResult | null> => {
+    const generation = poolGenerationRef.current;
+    const existing = prefetchRef.current;
+    if (existing && existing.generation === generation) return existing.promise;
+
+    const promise = fetchPool()
+      .then((result) => {
+        if (generation === poolGenerationRef.current) {
+          prefetchNextBoardImages(result.products, result.scores, shownProductIdsRef.current);
+        }
+        return result;
+      })
+      .catch(() => null);
+
+    prefetchRef.current = { generation, promise };
+    return promise;
+  }, [fetchPool, prefetchNextBoardImages]);
+
+  /** The prefetched pool if it is still valid, otherwise a fresh fetch. */
+  const takeNextPool = useCallback(async (): Promise<ProductPoolResult> => {
+    const pending =
+      prefetchRef.current?.generation === poolGenerationRef.current
+        ? prefetchRef.current.promise
+        : null;
+    prefetchRef.current = null;
+    const prefetched = pending ? await pending : null;
+    // A failed prefetch resolves to null: retry directly so the error surfaces.
+    return prefetched ?? fetchPool();
+  }, [fetchPool]);
+
+  const applyPool = useCallback(
+    ({ products, scores }: ProductPoolResult) => {
+      poolStaleRef.current = false;
+      setProductPool(products);
+      setProductScores(scores);
+
+      const nextBoard = buildBoardFromPool(
+        products,
+        scores,
+        debouncedSearchQueryRef.current,
+        filtersRef.current,
+        shownProductIdsRef.current,
+      );
+
+      if (!nextBoard) {
+        throw new Error('Could not build a fresh board from available products.');
+      }
+
+      setBoard(nextBoard);
+      registerShownProducts(nextBoard.products);
+    },
+    [registerShownProducts],
+  );
+
+  const loadProducts = useCallback(async () => {
+    discardPrefetch();
+    applyPool(await fetchPool());
+  }, [discardPrefetch, applyPool, fetchPool]);
+
   const hideProduct = useCallback(
-    (productId: string) => {
+    (productId: string, hideRecorded?: Promise<unknown>) => {
       poolStaleRef.current = true;
+      // Refetch once the hide event is queued, so the request that flushes
+      // events ahead of the feed call includes it.
+      discardPrefetch();
+      void Promise.resolve(hideRecorded)
+        .catch(() => undefined)
+        .then(() => startPoolPrefetch());
       setBoard((prev) => {
         if (!prev) return prev;
 
@@ -198,47 +325,8 @@ export function useMoodboard() {
         return remaining.length > 0 ? { ...prev, products: remaining } : prev;
       });
     },
-    [registerShownProducts],
+    [registerShownProducts, discardPrefetch, startPoolPrefetch],
   );
-
-  const loadProducts = useCallback(async () => {
-    await flushPendingEvents();
-
-    const sessionId = sessionIdRef.current ?? (await getOrCreateSessionId());
-    sessionIdRef.current = sessionId;
-
-    const { products, scores } = await fetchPersonalizedProducts(
-      user?.id ?? null,
-      sessionId,
-      savedIdsRef.current,
-      shownProductIdsRef.current,
-    );
-
-    if (!products.length) {
-      throw new Error(
-        'No new products available right now. Check back later or browse saved items.',
-      );
-    }
-
-    poolStaleRef.current = false;
-    setProductPool(products);
-    setProductScores(scores);
-
-    const nextBoard = buildBoardFromPool(
-      products,
-      scores,
-      debouncedSearchQueryRef.current,
-      filtersRef.current,
-      shownProductIdsRef.current,
-    );
-
-    if (!nextBoard) {
-      throw new Error('Could not build a fresh board from available products.');
-    }
-
-    setBoard(nextBoard);
-    registerShownProducts(nextBoard.products);
-  }, [user?.id, registerShownProducts]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -293,7 +381,8 @@ export function useMoodboard() {
         return true;
       }
 
-      await Promise.all([loadProducts(), minDelay]);
+      const [nextPool] = await Promise.all([takeNextPool(), minDelay]);
+      applyPool(nextPool);
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to refresh products');
@@ -302,7 +391,21 @@ export function useMoodboard() {
       refreshingRef.current = false;
       setRefreshing(false);
     }
-  }, [loadProducts, registerShownProducts]);
+  }, [takeNextPool, applyPool, registerShownProducts]);
+
+  // After each new board in the feed: download the next board's images, and
+  // start fetching the next pool when this one is running low.
+  useEffect(() => {
+    if (isSearchMode || !board || !productPool.length) return;
+
+    const shown = shownProductIdsRef.current;
+    prefetchNextBoardImages(productPool, productScores, shown);
+
+    const remaining = productPool.filter((product) => !shown.has(product.id)).length;
+    if (remaining < PREFETCH_WHEN_REMAINING) {
+      void startPoolPrefetch();
+    }
+  }, [board, productPool, productScores, isSearchMode, prefetchNextBoardImages, startPoolPrefetch]);
 
   useEffect(() => {
     if (!isTextSearchMode) return;

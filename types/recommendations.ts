@@ -19,4 +19,6 @@ export interface UserEventPayload {
 export interface RankedProductRef {
   product_id: string;
   score: number;
+  /** The product row itself, when the feed RPC includes it (migration 004+). */
+  product?: Record<string, unknown> | null;
 }

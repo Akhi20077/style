@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, View } from 'react-native';
+import { THUMB_IMAGE_WIDTH, sizedImageUrl } from '../../lib/imageUrl';
 
 interface CollectionCoverProps {
   images: string[];
@@ -22,7 +23,7 @@ export function CollectionCover({ images, size }: CollectionCoverProps) {
   if (images.length === 1) {
     return (
       <Image
-        source={{ uri: images[0] }}
+        source={{ uri: sizedImageUrl(images[0], THUMB_IMAGE_WIDTH) }}
         style={[styles.cover, { width: size, height: size }]}
         contentFit="cover"
       />
@@ -36,7 +37,7 @@ export function CollectionCover({ images, size }: CollectionCoverProps) {
       {images.slice(0, 4).map((uri, index) => (
         <Image
           key={`${uri}-${index}`}
-          source={{ uri }}
+          source={{ uri: sizedImageUrl(uri, THUMB_IMAGE_WIDTH) }}
           style={{
             width: cellSize,
             height: cellSize,

@@ -9,8 +9,9 @@ const DISCOVER_PRODUCT_LIMIT = 60;
 const MMR_POOL_SIZE = 80;
 const MAX_RPC_LIMIT = 150;
 const MIN_POOL_AFTER_SEEN = 24;
+// variants/options are left out: the feed never shows them and they were most of the payload.
 const PRODUCT_SELECT =
-  'id, title, price, compare_at_price, image_url, images, source_url, category, tags, variants, options, brands(name), created_at';
+  'id, title, price, compare_at_price, image_url, images, source_url, category, tags, brands(name), created_at';
 
 function hasValidImageUrl(row: Record<string, unknown>): boolean {
   const url = row.image_url;
@@ -115,10 +116,13 @@ async function fetchPersonalizedFeedRpc(
 
   if (error) throw new Error(error.message);
 
-  return (data ?? []).map((row: { product_id: string; score: number }) => ({
-    product_id: row.product_id,
-    score: row.score,
-  }));
+  return (data ?? []).map(
+    (row: { product_id: string; score: number; product?: Record<string, unknown> | null }) => ({
+      product_id: row.product_id,
+      score: row.score,
+      product: row.product ?? null,
+    }),
+  );
 }
 
 async function fetchCatalogFallback(
@@ -191,7 +195,21 @@ export async function fetchPersonalizedProducts(
     return fetchCatalogFallback(seenIds, savedIds);
   }
 
-  const products = (await fetchProductsByIds(orderedIds.slice(0, MMR_POOL_SIZE))).filter(
+  // Migration 004+ returns the product rows with the ranking: no second request.
+  const candidateIds = orderedIds.slice(0, MMR_POOL_SIZE);
+  const embeddedRows = new Map(
+    ranked
+      .filter((r) => r.product != null)
+      .map((r) => [r.product_id, r.product as Record<string, unknown>]),
+  );
+  const fetched = candidateIds.every((id) => embeddedRows.has(id))
+    ? candidateIds
+        .map((id) => embeddedRows.get(id)!)
+        .filter(hasValidImageUrl)
+        .map((row) => mapRowToProduct(normalizeProductRow(row)))
+    : await fetchProductsByIds(candidateIds);
+
+  const products = fetched.filter(
     (product) => !savedIds.has(product.id) && !seenIds.has(product.id),
   );
 

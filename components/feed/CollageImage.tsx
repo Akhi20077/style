@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { FEED_IMAGE_WIDTH, sizedImageUrl } from '../../lib/imageUrl';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, Platform, StyleSheet, View } from 'react-native';
@@ -249,7 +250,7 @@ export function CollageImage({
             className="bg-style-surface"
           >
             <Image
-              source={{ uri: product.imageUrl }}
+              source={{ uri: sizedImageUrl(product.imageUrl, FEED_IMAGE_WIDTH) }}
               style={{ width: '100%', height: '100%' }}
               contentFit="cover"
               transition={200}

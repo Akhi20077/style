@@ -37,8 +37,7 @@ export function VerticalFeed() {
     : undefined;
 
   const handleNotInterested = (product: Product) => {
-    void trackEvent('hide', product.id);
-    hideProduct(product.id);
+    hideProduct(product.id, trackEvent('hide', product.id));
   };
 
   const handleSearchSimilar = (product: Product) => {

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Dimensions, Pressable, Text, View } from 'react-native';
+import { FEED_IMAGE_WIDTH, sizedImageUrl } from '../../lib/imageUrl';
 import { openProductLink } from '../../lib/openProductLink';
 import { Product } from '../../types/feed';
 import { ProductImageCarousel } from '../product/ProductImageCarousel';
@@ -27,7 +28,9 @@ export function SavedProductCard({
 }: SavedProductCardProps) {
   const hasLink = Boolean(product.sourceUrl);
   const imageHeight = SAVED_CARD_WIDTH * 1.3;
-  const images = product.imageUrls.length ? product.imageUrls : [product.imageUrl];
+  const images = (product.imageUrls.length ? product.imageUrls : [product.imageUrl]).map((url) =>
+    sizedImageUrl(url, FEED_IMAGE_WIDTH),
+  );
 
   return (
     <View
